@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4fc4b4ea1cd078c418d5918d3232ce51, type: 3}
+  m_Name: Unit_SiegeWyrm
+  m_EditorClassIdentifier: Assembly-CSharp::OpenSC3.UnitData
+  displayName: Siege Wyrm
+  description: Living war-beast with cannons grafted to its back. Hits hard, takes a beating.
+  hotkey: 34
+  cost: 275
+  supply: 5
+  trainTime: 30
+  maxHealth: 450
+  armor: 2
+  sightRange: 10
+  moveSpeed: 3.2
+  radius: 1.3
+  attackDamage: 26
+  attackRange: 6
+  attackCooldown: 1.5
+  autoAcquireTargets: 1
+  canGather: 0
+  carryAmount: 5
+  gatherTime: 2
+  visual: 2
+  bodyScale: {x: 1.5, y: 1.4, z: 1.5}
+  modelPrefab: {fileID: 416844681018408134, guid: ddbda53a17ba45e46876dbd2ff25b854, type: 3}

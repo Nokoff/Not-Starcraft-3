@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4fc4b4ea1cd078c418d5918d3232ce51, type: 3}
+  m_Name: Unit_SanctumStrider
+  m_EditorClassIdentifier: Assembly-CSharp::OpenSC3.UnitData
+  displayName: Sanctum Strider
+  description: Towering beam walker. Slow, enormous range and damage.
+  hotkey: 39
+  cost: 350
+  supply: 6
+  trainTime: 36
+  maxHealth: 520
+  armor: 3
+  sightRange: 11
+  moveSpeed: 2.8
+  radius: 1.4
+  attackDamage: 34
+  attackRange: 8
+  attackCooldown: 1.8
+  autoAcquireTargets: 1
+  canGather: 0
+  carryAmount: 5
+  gatherTime: 2
+  visual: 2
+  bodyScale: {x: 1.8, y: 1.7, z: 1.8}
+  modelPrefab: {fileID: 1750512357486664223, guid: 67af617653e4f574b8b6952cf3b86d36, type: 3}

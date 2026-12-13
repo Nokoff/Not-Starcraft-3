@@ -1,0 +1,125 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace OpenSC3
+{
+    /// <summary>Anything that belongs to a team, has health and can be selected: units and buildings.</summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // reset by ResetStatics below
+    public abstract class Entity : MonoBehaviour
+    {
+        public static readonly List<Entity> All = new();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => All.Clear();
+
+        [SerializeField] int team;
+        [SerializeField] GameObject selectionRing;
+        [SerializeField] Transform visualRoot;
+
+        public int Team => team;
+        public float Health { get; private set; }
+        public bool IsAlive => Health > 0f;
+        public float Radius { get; protected set; } = 0.5f;
+        public Transform VisualRoot => visualRoot;
+
+        public abstract string DisplayName { get; }
+        public abstract float MaxHealth { get; }
+        public abstract int Armor { get; }
+        public abstract float SightRange { get; }
+        public virtual float BarHeight => 2f;
+
+        public event Action<Entity> Died;
+
+        protected void SetupEntity(int team, GameObject ring, Transform visual)
+        {
+            this.team = team;
+            selectionRing = ring;
+            visualRoot = visual;
+        }
+
+        protected virtual void Awake()
+        {
+            Health = MaxHealth;
+            SetSelected(false);
+        }
+
+        protected virtual void OnEnable()
+        {
+            if (Health > 0f && !All.Contains(this)) All.Add(this);
+        }
+
+        protected virtual void OnDisable() => All.Remove(this);
+
+        public void SetSelected(bool on)
+        {
+            if (selectionRing) selectionRing.SetActive(on);
+        }
+
+        /// <summary>Flat distance from a point to this entity's edge.</summary>
+        public virtual float EdgeDistance(Vector3 from) =>
+            Mathf.Max(0f, GameUtil.FlatDistance(transform.position, from) - Radius);
+
+        /// <summary>Point on this entity's edge nearest to <paramref name="from"/>, at ground level.</summary>
+        public virtual Vector3 ClosestPoint(Vector3 from)
+        {
+            var dir = GameUtil.Flat(from - transform.position);
+            if (dir.sqrMagnitude < 0.0001f) return transform.position;
+            return transform.position + dir.normalized * Radius;
+        }
+
+        public void TakeDamage(float amount, Entity attacker)
+        {
+            if (!IsAlive) return;
+            Health -= Mathf.Max(0.5f, amount - Armor);
+            OnDamaged(attacker);
+            CallForHelp(attacker);
+            if (Health <= 0f) Die();
+        }
+
+        public void Heal(float amount)
+        {
+            if (IsAlive) Health = Mathf.Min(MaxHealth, Health + amount);
+        }
+
+        protected virtual void OnDamaged(Entity attacker) { }
+
+        const float HelpRadius = 12f;
+
+        void CallForHelp(Entity attacker)
+        {
+            if (!attacker) return;
+            foreach (var e in All)
+                if (e != this && e is Unit ally && ally.Team == team && GameUtil.FlatDistance(ally.transform.position, transform.position) < HelpRadius + Radius)
+                    ally.RespondTo(attacker);
+        }
+        protected virtual void OnDied() { }
+
+        public void Die()
+        {
+            Health = 0f;
+            All.Remove(this);
+            SetSelected(false);
+            foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
+            OnDied();
+            Died?.Invoke(this);
+            StartCoroutine(DeathRoutine());
+        }
+
+        IEnumerator DeathRoutine()
+        {
+            var root = visualRoot ? visualRoot : transform;
+            Vector3 scale = root.localScale, pos = root.localPosition;
+            const float duration = 0.45f;
+            for (float t = 0f; t < duration; t += Time.deltaTime)
+            {
+                float k = t / duration;
+                root.localScale = scale * (1f - k * 0.8f);
+                root.localPosition = pos + Vector3.down * k;
+                yield return null;
+            }
+            Destroy(gameObject);
+        }
+    }
+}

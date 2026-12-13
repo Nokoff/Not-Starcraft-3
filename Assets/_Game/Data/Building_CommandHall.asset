@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8a3a3795270218640b9255dfada51749, type: 3}
+  m_Name: Building_CommandHall
+  m_EditorClassIdentifier: Assembly-CSharp::OpenSC3.BuildingData
+  displayName: Command Hall
+  description: Main base. Trains every unit and accepts crystal.
+  maxHealth: 2000
+  armor: 2
+  sightRange: 11
+  size: {x: 6, y: 4.5, z: 6}
+  supplyProvided: 30
+  isDropOff: 1
+  trainable:
+  - {fileID: 11400000, guid: b1190ae0f3e6d364190dc35464e3e729, type: 2}
+  - {fileID: 11400000, guid: 3fd597a56e444df418e3505d1d578016, type: 2}
+  - {fileID: 11400000, guid: 22d459c1d988f1441a00a4302e73ef2c, type: 2}
+  - {fileID: 11400000, guid: 1a88f6a419b8c194191618c3e21aad8d, type: 2}
+  - {fileID: 11400000, guid: af78cecdacdd30c45abfc40040d91d4d, type: 2}
+  - {fileID: 11400000, guid: 652d34fe627005f4abfc6e30c0516948, type: 2}
+  maxQueue: 5
+  modelPrefab: {fileID: 738485397487694034, guid: dab1b2e266c359f46a4315a8a86677ed, type: 3}

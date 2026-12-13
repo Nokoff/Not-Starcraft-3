@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "unity": {
+      "type": "stdio",
+      "command": "C:\\Users\\burge\\AppData\\Local\\Microsoft\\WindowsApps\\unity.exe",
+      "args": [
+        "mcp",
+        "--tool-groups",
+        "--project-path",
+        "C:\\code\\OpenSC3"
+      ],
+      "env": {}
+    }
+  }
+}

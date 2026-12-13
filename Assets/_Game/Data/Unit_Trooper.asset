@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4fc4b4ea1cd078c418d5918d3232ce51, type: 3}
+  m_Name: Unit_Trooper
+  m_EditorClassIdentifier: Assembly-CSharp::OpenSC3.UnitData
+  displayName: Trooper
+  description: Sturdy close-range fighter.
+  hotkey: 37
+  cost: 75
+  supply: 2
+  trainTime: 14
+  maxHealth: 110
+  armor: 1
+  sightRange: 8
+  moveSpeed: 3.8
+  radius: 0.45
+  attackDamage: 10
+  attackRange: 0.4
+  attackCooldown: 1
+  autoAcquireTargets: 1
+  canGather: 0
+  carryAmount: 5
+  gatherTime: 2
+  visual: 1
+  bodyScale: {x: 0.82, y: 0.6, z: 0.82}
+  modelPrefab: {fileID: 8209939505013005408, guid: cb54c89e4c6307f4b9bedad35a6265ac, type: 3}

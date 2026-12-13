@@ -1,0 +1,353 @@
+using System.Collections.Generic;
+using System.Text;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+
+namespace OpenSC3
+{
+    /// <summary>
+    /// Builds and drives the in-game UI at runtime: resource bar, selection panel with train buttons,
+    /// health bars, messages and the end-of-match banner.
+    /// </summary>
+    public class HUD : MonoBehaviour
+    {
+        static readonly Color PanelColor = new(0.06f, 0.07f, 0.09f, 0.82f);
+        static readonly Color TextColor = new(0.92f, 0.93f, 0.95f);
+        static readonly Color MutedText = new(0.65f, 0.68f, 0.72f);
+        static readonly Color CrystalColor = new(0.45f, 0.9f, 1f);
+        static readonly Color WarnColor = new(1f, 0.78f, 0.35f);
+
+        [SerializeField] SelectionController selection;
+
+        Font font;
+        Text resourceText, titleText, detailText, queueText, messageText, bannerText, helpText, modeText;
+        RectTransform buttonRow;
+        Image queueBar;
+        readonly List<(Button button, UnitData unit, Text label)> trainButtons = new();
+        Building shownBuilding;
+        float messageTimer;
+        readonly StringBuilder sb = new();
+
+        void Awake()
+        {
+            if (!selection) selection = FindAnyObjectByType<SelectionController>();
+            BuildUI();
+        }
+
+        // ---------- Construction ----------
+
+        void BuildUI()
+        {
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+            var canvasGo = new GameObject("HUD Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            canvasGo.transform.SetParent(transform, false);
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 10;
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0.5f;
+            var root = (RectTransform)canvasGo.transform;
+
+            if (!FindAnyObjectByType<EventSystem>())
+                new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+
+            // Resource bar, top right.
+            var top = Panel(root, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-16, -16), new Vector2(460, 54));
+            resourceText = Label(top, 26, TextAnchor.MiddleCenter, TextColor);
+            resourceText.supportRichText = true;
+
+            // Controls help, top left.
+            helpText = Label(root, 16, TextAnchor.UpperLeft, MutedText);
+            Place(helpText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(18, -14), new Vector2(760, 120));
+            helpText.text =
+                "Left-click / drag: select   Double-click: select all of a type   Right-click: move, attack, gather, set rally\n" +
+                "A + click: attack-move   S: stop   Ctrl+1-9: save group   1-9: recall (twice to jump)\n" +
+                "Arrows / screen edge / middle-drag: pan   Wheel: zoom   With a base selected: Q W E train, Backspace cancels";
+
+            // Selection panel, bottom centre.
+            var bottom = Panel(root, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 16), new Vector2(980, 200));
+            titleText = Label(bottom, 30, TextAnchor.UpperLeft, TextColor);
+            titleText.fontStyle = FontStyle.Bold;
+            Place(titleText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(22, -14), new Vector2(520, 40));
+            detailText = Label(bottom, 20, TextAnchor.UpperLeft, MutedText);
+            Place(detailText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(22, -58), new Vector2(520, 130));
+
+            queueText = Label(bottom, 18, TextAnchor.UpperLeft, TextColor);
+            Place(queueText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(560, -14), new Vector2(400, 26));
+            var barBg = Panel(bottom, new Vector2(0, 1), new Vector2(0, 1), new Vector2(560, -44), new Vector2(400, 8), new Color(1, 1, 1, 0.12f));
+            queueBar = new GameObject("Fill", typeof(Image)).GetComponent<Image>();
+            queueBar.transform.SetParent(barBg, false);
+            queueBar.color = CrystalColor;
+            var fillRt = queueBar.rectTransform;
+            fillRt.anchorMin = Vector2.zero;
+            fillRt.anchorMax = new Vector2(0, 1);
+            fillRt.offsetMin = fillRt.offsetMax = Vector2.zero;
+            barBg.gameObject.SetActive(false);
+
+            buttonRow = new GameObject("Train Buttons", typeof(RectTransform), typeof(HorizontalLayoutGroup)).GetComponent<RectTransform>();
+            buttonRow.SetParent(bottom, false);
+            Place(buttonRow, new Vector2(0, 1), new Vector2(0, 1), new Vector2(560, -64), new Vector2(400, 116));
+            var layout = buttonRow.GetComponent<HorizontalLayoutGroup>();
+            layout.spacing = 10;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+            layout.childAlignment = TextAnchor.UpperLeft;
+
+            // Messages and banner.
+            modeText = Label(root, 24, TextAnchor.MiddleCenter, WarnColor);
+            Place(modeText.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 268), new Vector2(900, 34));
+            messageText = Label(root, 24, TextAnchor.MiddleCenter, WarnColor);
+            Place(messageText.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 232), new Vector2(900, 34));
+            bannerText = Label(root, 72, TextAnchor.MiddleCenter, TextColor);
+            bannerText.fontStyle = FontStyle.Bold;
+            bannerText.supportRichText = true;
+            Place(bannerText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 80), new Vector2(1400, 240));
+            var outline = bannerText.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0, 0, 0, 0.8f);
+            outline.effectDistance = new Vector2(3, -3);
+            bannerText.gameObject.SetActive(false);
+        }
+
+        RectTransform Panel(RectTransform parent, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size, Color? color = null)
+        {
+            var go = new GameObject("Panel", typeof(RectTransform), typeof(Image));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(parent, false);
+            Place(rt, anchor, pivot, pos, size);
+            go.GetComponent<Image>().color = color ?? PanelColor;
+            return rt;
+        }
+
+        Text Label(RectTransform parent, int size, TextAnchor align, Color color)
+        {
+            var go = new GameObject("Text", typeof(RectTransform), typeof(Text));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(parent, false);
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            var t = go.GetComponent<Text>();
+            t.font = font;
+            t.fontSize = size;
+            t.alignment = align;
+            t.color = color;
+            t.raycastTarget = false;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            return t;
+        }
+
+        static void Place(RectTransform rt, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size)
+        {
+            rt.anchorMin = rt.anchorMax = anchor;
+            rt.pivot = pivot;
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+        }
+
+        void RebuildButtons(Building building)
+        {
+            foreach (var tb in trainButtons) Destroy(tb.button.gameObject);
+            trainButtons.Clear();
+            shownBuilding = building;
+            if (!building || building.Data.trainable == null) return;
+
+            foreach (var unit in building.Data.trainable)
+            {
+                if (!unit) continue;
+                var go = new GameObject(unit.displayName, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+                go.transform.SetParent(buttonRow, false);
+                var le = go.GetComponent<LayoutElement>();
+                le.preferredWidth = building.Data.trainable.Length > 4 ? 96 : 120;
+                le.preferredHeight = 110;
+                go.GetComponent<Image>().color = new Color(0.16f, 0.19f, 0.24f, 1f);
+                var button = go.GetComponent<Button>();
+                var colors = button.colors;
+                colors.highlightedColor = new Color(1.3f, 1.3f, 1.3f);
+                colors.disabledColor = new Color(0.55f, 0.55f, 0.55f, 0.7f);
+                button.colors = colors;
+                var label = Label((RectTransform)go.transform, 18, TextAnchor.MiddleCenter, TextColor);
+                label.supportRichText = true;
+                var captured = unit;
+                button.onClick.AddListener(() => Train(captured));
+                trainButtons.Add((button, unit, label));
+            }
+        }
+
+        // ---------- Runtime ----------
+
+        void Update()
+        {
+            var gm = GameManager.Instance;
+            if (!gm) return;
+            int team = gm.PlayerTeam;
+
+            int used = gm.SupplyUsed(team), cap = gm.SupplyCap(team);
+            string supplyColor = used >= cap ? "#FF8C5A" : "#E8EAEE";
+            resourceText.text = $"<color=#73E6FF>Crystal</color>  {gm.Crystals(team)}        Supply  <color={supplyColor}>{used} / {cap}</color>";
+
+            var building = selection ? selection.PrimaryOwnBuilding : null;
+            if (building != shownBuilding) RebuildButtons(building);
+            UpdateSelectionPanel(gm, building);
+            UpdateButtons(gm, building);
+            HandleTrainHotkeys(building);
+
+            modeText.text = selection && selection.AttackMode ? "Attack-move: left-click a point or an enemy (right-click to cancel)" : "";
+            if (messageTimer > 0f)
+            {
+                messageTimer -= Time.unscaledDeltaTime;
+                if (messageTimer <= 0f) messageText.text = "";
+            }
+
+            if (gm.IsGameOver && !bannerText.gameObject.activeSelf)
+            {
+                bool won = gm.Winner == team;
+                bannerText.text = (won ? "<color=#7CF29A>VICTORY</color>" : "<color=#FF6B5A>DEFEAT</color>") +
+                                  "\n<size=30>Press R to play again</size>";
+                bannerText.gameObject.SetActive(true);
+            }
+        }
+
+        void UpdateSelectionPanel(GameManager gm, Building building)
+        {
+            var sel = selection ? selection.Selected : null;
+            queueBar.transform.parent.gameObject.SetActive(false);
+            queueText.text = "";
+
+            if (sel == null || sel.Count == 0)
+            {
+                titleText.text = "Nothing selected";
+                detailText.text = "Drag a box around your workers, then right-click a crystal deposit to gather.";
+                return;
+            }
+
+            if (sel.Count == 1)
+            {
+                var e = sel[0];
+                titleText.text = e.DisplayName + (e.Team != gm.PlayerTeam ? $"  <size=20>({gm.Config.TeamName(e.Team)})</size>" : "");
+                titleText.supportRichText = true;
+                sb.Clear();
+                sb.Append($"Health {Mathf.CeilToInt(e.Health)} / {Mathf.CeilToInt(e.MaxHealth)}    Armor {e.Armor}\n");
+                if (e is Unit u)
+                {
+                    if (u.CanAttack) sb.Append($"Damage {u.Data.attackDamage:0}    Range {(u.Data.IsRanged ? u.Data.attackRange.ToString("0") : "melee")}\n");
+                    sb.Append(DescribeOrder(u));
+                }
+                else if (e is Building b)
+                {
+                    sb.Append($"Provides {b.Data.supplyProvided} supply");
+                    if (b.Data.isDropOff) sb.Append("    Accepts crystal");
+                    sb.Append('\n');
+                    if (b.Team == gm.PlayerTeam) sb.Append(b.HasRally ? "Right-click to move the rally point" : "Right-click to set a rally point");
+                }
+                detailText.text = sb.ToString();
+            }
+            else
+            {
+                titleText.text = $"{sel.Count} selected";
+                var counts = new Dictionary<string, int>();
+                foreach (var e in sel) counts[e.DisplayName] = counts.TryGetValue(e.DisplayName, out var c) ? c + 1 : 1;
+                sb.Clear();
+                foreach (var kv in counts) sb.Append($"{kv.Value} x {kv.Key}\n");
+                detailText.text = sb.ToString();
+            }
+
+            if (building && building.Queue.Count > 0)
+            {
+                queueText.text = $"Training {building.Queue[0].displayName}" +
+                                 (building.Queue.Count > 1 ? $"   (+{building.Queue.Count - 1} queued)" : "");
+                queueBar.transform.parent.gameObject.SetActive(true);
+                queueBar.rectTransform.anchorMax = new Vector2(building.Progress01, 1f);
+            }
+        }
+
+        static string DescribeOrder(Unit u)
+        {
+            string cargo = u.Carried > 0 ? $"    Carrying {u.Carried} crystal" : "";
+            return u.Order switch
+            {
+                UnitOrder.Move => "Moving",
+                UnitOrder.AttackMove => "Attack-moving",
+                UnitOrder.Attack => u.Target ? $"Attacking {u.Target.DisplayName}" : "Attacking",
+                UnitOrder.Gather => (u.IsHarvesting ? "Harvesting" : "Gathering") + cargo,
+                _ => (u.Target ? $"Fighting {u.Target.DisplayName}" : "Idle") + cargo,
+            };
+        }
+
+        void UpdateButtons(GameManager gm, Building building)
+        {
+            if (!building) return;
+            int team = gm.PlayerTeam;
+            bool full = building.Queue.Count >= building.Data.maxQueue;
+            foreach (var (button, unit, label) in trainButtons)
+            {
+                bool affordable = gm.Crystals(team) >= unit.cost;
+                bool supply = gm.SupplyUsed(team) + unit.supply <= gm.SupplyCap(team);
+                button.interactable = affordable && supply && !full && !gm.IsGameOver;
+                string costColor = affordable ? "#73E6FF" : "#FF8C5A";
+                label.text = $"<b>{unit.displayName}</b>\n<size=15>[{unit.hotkey}]</size>\n<color={costColor}>{unit.cost}</color>  <size=15>{unit.supply} sup</size>";
+            }
+        }
+
+        void HandleTrainHotkeys(Building building)
+        {
+            var kb = Keyboard.current;
+            if (!building || kb == null) return;
+            if (kb.backspaceKey.wasPressedThisFrame) building.CancelLast();
+            foreach (var (_, unit, _) in trainButtons)
+                if (unit.hotkey != Key.None && kb[unit.hotkey].wasPressedThisFrame) Train(unit);
+        }
+
+        void Train(UnitData unit)
+        {
+            if (!shownBuilding) return;
+            var result = shownBuilding.TryQueue(unit);
+            switch (result)
+            {
+                case TrainResult.NotEnoughCrystal: ShowMessage("Not enough crystal"); break;
+                case TrainResult.NotEnoughSupply: ShowMessage("Not enough supply"); break;
+                case TrainResult.QueueFull: ShowMessage("Training queue is full"); break;
+            }
+        }
+
+        public void ShowMessage(string text, float seconds = 2f)
+        {
+            messageText.text = text;
+            messageTimer = seconds;
+        }
+
+        // Health bars for selected or damaged things.
+        void OnGUI()
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            var cam = Camera.main;
+            if (!cam) return;
+            float uiScale = Screen.height / 1080f;
+            var tex = Texture2D.whiteTexture;
+
+            foreach (var e in Entity.All)
+            {
+                if (!e.IsAlive) continue;
+                bool sel = selection && selection.IsSelected(e);
+                if (!sel && e.Health >= e.MaxHealth) continue;
+                var sp = cam.WorldToScreenPoint(e.transform.position + Vector3.up * e.BarHeight);
+                if (sp.z < 0f) continue;
+
+                float w = Mathf.Clamp(e.Radius * 34f, 34f, 130f) * uiScale, h = 6f * uiScale;
+                var r = new Rect(sp.x - w * 0.5f, Screen.height - sp.y - h, w, h);
+                float k = Mathf.Clamp01(e.Health / e.MaxHealth);
+                GUI.color = new Color(0f, 0f, 0f, 0.75f);
+                GUI.DrawTexture(new Rect(r.x - 1, r.y - 1, r.width + 2, r.height + 2), tex);
+                GUI.color = k > 0.6f ? new Color(0.35f, 0.9f, 0.4f) : k > 0.3f ? new Color(1f, 0.8f, 0.25f) : new Color(1f, 0.3f, 0.25f);
+                GUI.DrawTexture(new Rect(r.x, r.y, r.width * k, r.height), tex);
+            }
+            GUI.color = Color.white;
+        }
+    }
+}

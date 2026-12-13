@@ -1,0 +1,118 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace OpenSC3
+{
+    /// <summary>
+    /// Top-down RTS camera. This transform is a pivot on the ground; the camera sits behind and above it.
+    /// Pan with arrow keys, screen edges or middle-mouse drag; zoom with the scroll wheel.
+    /// </summary>
+    public class RTSCameraController : MonoBehaviour
+    {
+        [SerializeField] Camera cam;
+
+        [Header("Pan")]
+        [SerializeField] float panSpeed = 30f;
+        [SerializeField] bool edgeScroll = true;
+        [SerializeField] float edgeSize = 12f;
+        [SerializeField] float dragSpeed = 0.0022f;
+
+        [Header("Zoom")]
+        [SerializeField] float minDistance = 14f;
+        [SerializeField] float maxDistance = 50f;
+        [SerializeField] float startDistance = 26f;
+        [SerializeField] float zoomStep = 0.02f;
+        [SerializeField] float zoomSmoothing = 12f;
+
+        [Header("Angle")]
+        [SerializeField, Range(30f, 89f)] float pitch = 56f;
+        [SerializeField] float yaw;
+
+        [Header("Bounds (world XZ)")]
+        [SerializeField] Vector2 boundsMin = new(-62f, -62f);
+        [SerializeField] Vector2 boundsMax = new(62f, 62f);
+
+        float distance, targetDistance;
+
+        public Camera Camera => cam;
+
+        void Awake()
+        {
+            if (!cam) cam = GetComponentInChildren<Camera>();
+            distance = targetDistance = Mathf.Clamp(startDistance, minDistance, maxDistance);
+            Apply();
+        }
+
+        void LateUpdate()
+        {
+            float dt = Time.unscaledDeltaTime;
+            var kb = Keyboard.current;
+            var mouse = Mouse.current;
+            var flatRot = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 forward = flatRot * Vector3.forward, right = flatRot * Vector3.right;
+
+            Vector2 input = Vector2.zero;
+            if (kb != null)
+            {
+                if (kb.leftArrowKey.isPressed) input.x -= 1f;
+                if (kb.rightArrowKey.isPressed) input.x += 1f;
+                if (kb.downArrowKey.isPressed) input.y -= 1f;
+                if (kb.upArrowKey.isPressed) input.y += 1f;
+            }
+
+            if (mouse != null)
+            {
+                var mp = mouse.position.ReadValue();
+                bool inside = mp.x >= 0 && mp.y >= 0 && mp.x <= Screen.width && mp.y <= Screen.height;
+                if (edgeScroll && Application.isFocused && inside)
+                {
+                    if (mp.x <= edgeSize) input.x -= 1f;
+                    else if (mp.x >= Screen.width - edgeSize) input.x += 1f;
+                    if (mp.y <= edgeSize) input.y -= 1f;
+                    else if (mp.y >= Screen.height - edgeSize) input.y += 1f;
+                }
+
+                if (mouse.middleButton.isPressed)
+                {
+                    var delta = mouse.delta.ReadValue();
+                    transform.position -= (right * delta.x + forward * delta.y) * (distance * dragSpeed);
+                }
+
+                float scroll = mouse.scroll.ReadValue().y;
+                if (inside && Mathf.Abs(scroll) > 0.01f)
+                    targetDistance = Mathf.Clamp(targetDistance - scroll * zoomStep * targetDistance * 0.1f, minDistance, maxDistance);
+            }
+
+            input = Vector2.ClampMagnitude(input, 1f);
+            float speed = panSpeed * Mathf.Lerp(0.6f, 1.6f, Mathf.InverseLerp(minDistance, maxDistance, distance));
+            transform.position += (right * input.x + forward * input.y) * (speed * dt);
+
+            distance = Mathf.Lerp(distance, targetDistance, 1f - Mathf.Exp(-zoomSmoothing * dt));
+            ClampPivot();
+            Apply();
+        }
+
+        public void FocusOn(Vector3 worldPoint)
+        {
+            transform.position = new Vector3(worldPoint.x, 0f, worldPoint.z);
+            ClampPivot();
+            Apply();
+        }
+
+        void ClampPivot()
+        {
+            var p = transform.position;
+            p.x = Mathf.Clamp(p.x, boundsMin.x, boundsMax.x);
+            p.z = Mathf.Clamp(p.z, boundsMin.y, boundsMax.y);
+            p.y = 0f;
+            transform.position = p;
+        }
+
+        void Apply()
+        {
+            if (!cam) return;
+            var rot = Quaternion.Euler(pitch, yaw, 0f);
+            cam.transform.SetPositionAndRotation(transform.position - rot * Vector3.forward * distance, rot);
+        }
+    }
+}
