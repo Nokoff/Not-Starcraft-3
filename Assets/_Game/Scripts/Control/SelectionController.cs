@@ -101,6 +101,7 @@ namespace OpenSC3
                 }
             UpdateMarker();
             UpdateRallyDisplay();
+            if (GameManager.Instance && GameManager.Instance.Paused) return;
 
             var mouse = Mouse.current;
             var kb = Keyboard.current;

@@ -187,6 +187,7 @@ namespace OpenSC3
             exitDir.Normalize();
             var spawnPos = transform.position + exitDir * (Radius + unitData.radius + 0.6f);
             var unit = EntityFactory.SpawnUnit(unitData, Team, spawnPos, Quaternion.LookRotation(exitDir), GameManager.Instance.Config);
+            GameManager.Instance.ReportTrained(Team);
             if (Team == GameManager.Instance.PlayerTeam) SoundFX.Play(Sfx.Ready, 0.6f);
             Effects.Burst(spawnPos + Vector3.up * 0.3f, new Color(0.6f, 0.9f, 1f), 10, 2f, 0.15f, 0.5f, 0.2f);
             if (hasRally)

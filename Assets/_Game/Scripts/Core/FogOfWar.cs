@@ -114,13 +114,13 @@ namespace OpenSC3
         {
             var gm = GameManager.Instance;
             if (!gm) return;
-            timer -= Time.deltaTime;
+            timer -= Time.unscaledDeltaTime;
             if (timer <= 0f)
             {
                 timer = 0.1f;
                 Recompute(gm.PlayerTeam);
             }
-            Blend(Time.deltaTime);
+            Blend(Time.unscaledDeltaTime);
             UpdateEntities(gm.PlayerTeam);
         }
 

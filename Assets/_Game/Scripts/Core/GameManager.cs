@@ -21,6 +21,20 @@ namespace OpenSC3
 
         int[] crystals;
 
+        /// <summary>Per-team tallies for the end-of-match screen.</summary>
+        public class TeamStats { public int gathered, trained, unitsLost, buildingsLost; }
+        TeamStats[] stats;
+        public TeamStats Stats(int team) => stats[Mathf.Clamp(team, 0, stats.Length - 1)];
+
+        /// <summary>Paused by the start screen or the pause menu.</summary>
+        public bool Paused { get; private set; }
+        public void SetPaused(bool paused)
+        {
+            Paused = paused;
+            Time.timeScale = paused ? 0f : 1f;
+            AudioListener.pause = paused;
+        }
+
         public GameConfig Config => config;
         public int PlayerTeam => playerTeam;
         public bool IsGameOver { get; private set; }
@@ -42,12 +56,15 @@ namespace OpenSC3
             Instance = this;
             crystals = new int[Mathf.Max(2, config.TeamCount)];
             for (int i = 0; i < crystals.Length; i++) crystals[i] = config.startingCrystals;
+            stats = new TeamStats[crystals.Length];
+            for (int i = 0; i < stats.Length; i++) stats[i] = new TeamStats();
+            SetPaused(!MatchSettings.StartScreenDone);
             if (navSurface) navSurface.BuildNavMesh();
         }
 
         void OnDestroy()
         {
-            if (Instance == this) Instance = null;
+            if (Instance == this) { Instance = null; Time.timeScale = 1f; AudioListener.pause = false; }
         }
 
         void Start()
@@ -61,8 +78,7 @@ namespace OpenSC3
         {
             if (!IsGameOver) MatchTime += Time.deltaTime;
             var kb = Keyboard.current;
-            if (IsGameOver && kb != null && kb.rKey.wasPressedThisFrame)
-                SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            if (IsGameOver && kb != null && kb.rKey.wasPressedThisFrame) Restart();
         }
 
         void SpawnStartingUnits()
@@ -102,8 +118,25 @@ namespace OpenSC3
             if (team >= 0 && team < crystals.Length) crystals[team] += amount;
         }
 
+        public void Restart()
+        {
+            SetPaused(false);
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
+
+        public void ReportTrained(int team) => stats[team].trained++;
+
+        public void ReportDeath(Entity e)
+        {
+            if (e.Team < 0 || e.Team >= stats.Length) return;
+            if (e is Unit) stats[e.Team].unitsLost++;
+            else stats[e.Team].buildingsLost++;
+        }
+
         public void DepositCrystals(int team, int amount, Vector3 where)
         {
+            if (team != playerTeam) amount = Mathf.Max(1, Mathf.RoundToInt(amount * MatchSettings.EnemyIncome));
+            stats[team].gathered += amount;
             AddCrystals(team, amount);
             CrystalsDeposited?.Invoke(team, amount, where);
         }

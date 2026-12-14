@@ -22,8 +22,8 @@ namespace OpenSC3
         void Start()
         {
             var cfg = GameManager.Instance.Config;
-            waveSize = cfg.enemyFirstWaveSize;
-            nextAttackTime = cfg.enemyFirstAttackTime;
+            waveSize = Mathf.Max(2, cfg.enemyFirstWaveSize + MatchSettings.EnemyWaveBonus);
+            nextAttackTime = cfg.enemyFirstAttackTime * MatchSettings.EnemyTiming;
         }
 
         void Update()
@@ -120,7 +120,7 @@ namespace OpenSC3
             if (ready.Count < waveSize) return;
             foreach (var u in ready) u.CommandAttackMove(enemyMain.transform.position);
             waveSize += cfg.enemyWaveGrowth;
-            nextAttackTime = gm.MatchTime + cfg.enemyTimeBetweenWaves;
+            nextAttackTime = gm.MatchTime + cfg.enemyTimeBetweenWaves * MatchSettings.EnemyTiming;
         }
 
         BuildingData FindBuildable(List<Unit> workers, BuildingVisual visual)

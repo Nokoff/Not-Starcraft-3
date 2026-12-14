@@ -12,6 +12,7 @@ namespace OpenSC3
     /// Builds and drives the in-game UI at runtime: resource bar, selection panel with train buttons,
     /// health bars, messages and the end-of-match banner.
     /// </summary>
+    [DefaultExecutionOrder(-50)] // read Esc before the selection controller uses it to cancel placement
     public class HUD : MonoBehaviour
     {
         static readonly Color PanelColor = new(0.06f, 0.07f, 0.09f, 0.82f);
@@ -134,6 +135,9 @@ namespace OpenSC3
             Place(modeText.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 268), new Vector2(900, 34));
             messageText = Label(root, 24, TextAnchor.MiddleCenter, WarnColor);
             Place(messageText.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 232), new Vector2(900, 34));
+            endDim = Overlay(root, "End Dim", 0.6f);
+            endDim.GetComponent<Image>().raycastTarget = false;
+            endDim.gameObject.SetActive(false);
             bannerText = Label(root, 72, TextAnchor.MiddleCenter, TextColor);
             bannerText.fontStyle = FontStyle.Bold;
             bannerText.supportRichText = true;
@@ -142,6 +146,149 @@ namespace OpenSC3
             outline.effectColor = new Color(0, 0, 0, 0.8f);
             outline.effectDistance = new Vector2(3, -3);
             bannerText.gameObject.SetActive(false);
+
+            BuildMenus(root);
+        }
+
+        // ---------- Start screen and pause menu ----------
+
+        RectTransform startScreen, pauseMenu, endDim;
+        Text difficultyText, statsText;
+        readonly List<(Button button, Difficulty level)> difficultyButtons = new();
+
+        void BuildMenus(RectTransform root)
+        {
+            // Start screen.
+            startScreen = Overlay(root, "Start Screen", 0.78f);
+            var box = Panel(startScreen, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760, 560), new Color(0.05f, 0.06f, 0.08f, 0.95f));
+            var title = Label(box, 84, TextAnchor.UpperCenter, TextColor);
+            title.fontStyle = FontStyle.Bold;
+            title.text = "OPENSC3";
+            Place(title.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -34), new Vector2(700, 100));
+            var tag = Label(box, 22, TextAnchor.UpperCenter, MutedText);
+            tag.text = "Mine crystal, build your base, raise an army, and destroy the enemy's buildings.";
+            Place(tag.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -136), new Vector2(680, 60));
+
+            var diffLabel = Label(box, 20, TextAnchor.MiddleCenter, MutedText);
+            diffLabel.text = "Difficulty";
+            Place(diffLabel.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -214), new Vector2(300, 30));
+            float x = -210f;
+            foreach (Difficulty level in System.Enum.GetValues(typeof(Difficulty)))
+            {
+                var captured = level;
+                var b = MenuButton(box, level.ToString(), new Vector2(x, -270), new Vector2(190, 52), () => { MatchSettings.Difficulty = captured; SoundFX.Play(Sfx.Select, 0.5f); });
+                difficultyButtons.Add((b, level));
+                x += 210f;
+            }
+            difficultyText = Label(box, 18, TextAnchor.UpperCenter, MutedText);
+            Place(difficultyText.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -330), new Vector2(680, 50));
+
+            MenuButton(box, "<b>PLAY</b>", new Vector2(0, -400), new Vector2(320, 70), StartMatch, 30);
+            var hint = Label(box, 16, TextAnchor.UpperCenter, MutedText);
+            hint.text = "Tip: select workers and press B to build a Barracks before the first attack.";
+            Place(hint.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -496), new Vector2(680, 40));
+            startScreen.gameObject.SetActive(!MatchSettings.StartScreenDone);
+
+            // Pause menu.
+            pauseMenu = Overlay(root, "Pause Menu", 0.6f);
+            var pbox = Panel(pauseMenu, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(460, 420), new Color(0.05f, 0.06f, 0.08f, 0.95f));
+            var ptitle = Label(pbox, 48, TextAnchor.UpperCenter, TextColor);
+            ptitle.fontStyle = FontStyle.Bold;
+            ptitle.text = "Paused";
+            Place(ptitle.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -30), new Vector2(400, 60));
+            MenuButton(pbox, "Resume", new Vector2(0, -120), new Vector2(300, 58), () => SetPauseMenu(false));
+            MenuButton(pbox, "Restart", new Vector2(0, -190), new Vector2(300, 58), () => GameManager.Instance.Restart());
+            MenuButton(pbox, "Change difficulty", new Vector2(0, -260), new Vector2(300, 58), () =>
+            {
+                MatchSettings.StartScreenDone = false;
+                GameManager.Instance.Restart();
+            });
+            MenuButton(pbox, "Quit", new Vector2(0, -330), new Vector2(300, 58), Quit);
+            pauseMenu.gameObject.SetActive(false);
+
+            // End-of-match stats, under the banner.
+            statsText = Label(root, 22, TextAnchor.UpperCenter, TextColor);
+            statsText.supportRichText = true;
+            Place(statsText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 1f), new Vector2(0, -60), new Vector2(900, 200));
+            statsText.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.8f);
+            statsText.gameObject.SetActive(false);
+        }
+
+        RectTransform Overlay(RectTransform root, string name, float dim)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(root, false);
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            go.GetComponent<Image>().color = new Color(0.01f, 0.015f, 0.02f, dim);
+            return rt;
+        }
+
+        Button MenuButton(RectTransform parent, string text, Vector2 pos, Vector2 size, UnityEngine.Events.UnityAction action, int fontSize = 22)
+        {
+            var go = new GameObject(text, typeof(RectTransform), typeof(Image), typeof(Button));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(parent, false);
+            Place(rt, new Vector2(0.5f, 1), new Vector2(0.5f, 1), pos, size);
+            go.GetComponent<Image>().color = new Color(0.16f, 0.2f, 0.27f, 1f);
+            var button = go.GetComponent<Button>();
+            var colors = button.colors;
+            colors.highlightedColor = new Color(1.35f, 1.35f, 1.35f);
+            button.colors = colors;
+            button.onClick.AddListener(action);
+            var label = Label(rt, fontSize, TextAnchor.MiddleCenter, TextColor);
+            label.supportRichText = true;
+            label.text = text;
+            return button;
+        }
+
+        void StartMatch()
+        {
+            MatchSettings.StartScreenDone = true;
+            startScreen.gameObject.SetActive(false);
+            GameManager.Instance.SetPaused(false);
+            SoundFX.Play(Sfx.Ready, 0.8f);
+        }
+
+        void SetPauseMenu(bool open)
+        {
+            var gm = GameManager.Instance;
+            if (!gm || gm.IsGameOver || startScreen.gameObject.activeSelf) return;
+            pauseMenu.gameObject.SetActive(open);
+            gm.SetPaused(open);
+        }
+
+        static void Quit()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        void UpdateMenus()
+        {
+            if (startScreen.gameObject.activeSelf)
+            {
+                foreach (var (button, level) in difficultyButtons)
+                    button.GetComponent<Image>().color = level == MatchSettings.Difficulty
+                        ? new Color(0.22f, 0.42f, 0.3f, 1f) : new Color(0.16f, 0.2f, 0.27f, 1f);
+                difficultyText.text = MatchSettings.Difficulty switch
+                {
+                    Difficulty.Easy => "The enemy mines slower and attacks later with smaller waves.",
+                    Difficulty.Hard => "The enemy mines faster and attacks sooner with bigger waves.",
+                    _ => "A fair fight. The first enemy wave arrives around 4:00.",
+                };
+                var kb0 = Keyboard.current;
+                if (kb0 != null && (kb0.enterKey.wasPressedThisFrame || kb0.spaceKey.wasPressedThisFrame)) StartMatch();
+                return;
+            }
+            var kb = Keyboard.current;
+            if (kb != null && kb.escapeKey.wasPressedThisFrame && !(selection && (selection.Placing || selection.AttackMode)))
+                SetPauseMenu(!pauseMenu.gameObject.activeSelf);
         }
 
         RectTransform Panel(RectTransform parent, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size, Color? color = null)
@@ -389,6 +536,7 @@ namespace OpenSC3
             var gm = GameManager.Instance;
             if (!gm) return;
             int team = gm.PlayerTeam;
+            UpdateMenus();
 
             int used = gm.SupplyUsed(team), cap = gm.SupplyCap(team);
             string supplyColor = used >= cap ? "#FF8C5A" : "#E8EAEE";
@@ -401,8 +549,11 @@ namespace OpenSC3
             UpdateSelectionPanel(gm, building);
             UpdateButtons(gm, building);
             UpdateBuildButtons(gm);
-            HandleTrainHotkeys(building);
-            HandleBuildHotkeys();
+            if (!gm.Paused)
+            {
+                HandleTrainHotkeys(building);
+                HandleBuildHotkeys();
+            }
 
             int secs = Mathf.FloorToInt(gm.MatchTime);
             clockText.text = $"{secs / 60:00}:{secs % 60:00}";
@@ -439,6 +590,15 @@ namespace OpenSC3
                 bannerText.text = (won ? "<color=#7CF29A>VICTORY</color>" : "<color=#FF6B5A>DEFEAT</color>") +
                                   "\n<size=30>Press R to play again</size>";
                 bannerText.gameObject.SetActive(true);
+                var mine = gm.Stats(team);
+                var theirs = gm.Stats(team == 0 ? 1 : 0);
+                int secs2 = Mathf.FloorToInt(gm.MatchTime);
+                statsText.text = $"Match time {secs2 / 60}:{secs2 % 60:00}   ·   Difficulty {MatchSettings.Difficulty}\n" +
+                                 $"Crystal mined  <color=#73E6FF>{mine.gathered}</color>   ·   Units trained  {mine.trained}\n" +
+                                 $"Enemy units destroyed  {theirs.unitsLost}   ·   Enemy buildings destroyed  {theirs.buildingsLost}\n" +
+                                 $"Units lost  {mine.unitsLost}   ·   Buildings lost  {mine.buildingsLost}";
+                statsText.gameObject.SetActive(true);
+                endDim.gameObject.SetActive(true);
             }
         }
 

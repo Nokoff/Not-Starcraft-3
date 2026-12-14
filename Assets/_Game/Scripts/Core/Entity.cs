@@ -124,6 +124,7 @@ namespace OpenSC3
             Effects.Death(Center, cfg ? cfg.TeamColor(team) : Color.grey, scale);
             SoundFX.PlayAt(Radius > 2f ? Sfx.Explosion : Sfx.Death, transform.position, Radius > 2f ? 1f : 0.6f);
             OnDied();
+            if (GameManager.Instance) GameManager.Instance.ReportDeath(this);
             Died?.Invoke(this);
             StartCoroutine(DeathRoutine());
         }
