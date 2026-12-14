@@ -17,7 +17,10 @@ namespace OpenSC3
         static readonly Collider[] overlaps = new Collider[32];
 
         public static Vector3 Snap(Vector3 p) =>
-            new(Mathf.Round(p.x / GridStep) * GridStep, 0f, Mathf.Round(p.z / GridStep) * GridStep);
+            GameUtil.OnGround(new Vector3(Mathf.Round(p.x / GridStep) * GridStep, 0f, Mathf.Round(p.z / GridStep) * GridStep));
+
+        /// <summary>Most the ground may rise or fall across a footprint and still take a building.</summary>
+        const float MaxUnevenness = 0.6f;
 
         /// <summary>Can <paramref name="type"/> stand at <paramref name="center"/>? Checks the map edge,
         /// other buildings, crystals, enemy units, and that the ground there is walkable.</summary>
@@ -47,10 +50,15 @@ namespace OpenSC3
             }
 
             // Rocks, cliffs and carved holes have no walkable NavMesh: sample a grid over the footprint.
+            // Slopes are no good either: the ground must be nearly level.
+            float lo = float.MaxValue, hi = float.MinValue;
             for (float x = -half.x; x <= half.x + 0.01f; x += Mathf.Max(1f, type.size.x / 4f))
                 for (float z = -half.z; z <= half.z + 0.01f; z += Mathf.Max(1f, type.size.z / 4f))
                 {
-                    var p = center + rotation * new Vector3(x, 0f, z);
+                    var p = GameUtil.OnGround(center + rotation * new Vector3(x, 0f, z));
+                    lo = Mathf.Min(lo, p.y);
+                    hi = Mathf.Max(hi, p.y);
+                    if (hi - lo > MaxUnevenness) return PlaceResult.Blocked;
                     if (!NavMesh.SamplePosition(p, out var hit, 0.6f, NavMesh.AllAreas)) return PlaceResult.Blocked;
                     if (GameUtil.FlatDistance(hit.position, p) > 0.35f) return PlaceResult.Blocked;
                 }

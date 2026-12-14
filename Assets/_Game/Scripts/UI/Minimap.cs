@@ -79,10 +79,14 @@ namespace OpenSC3
                 for (int x = 0; x < Res; x++)
                 {
                     var p = new Vector3(WorldMin + (x + 0.5f) * cell, 0f, WorldMin + (z + 0.5f) * cell);
+                    p = GameUtil.OnGround(p);
                     bool walk = NavMesh.SamplePosition(p, out var hit, cell * 0.7f, NavMesh.AllAreas);
+                    // High ground reads lighter, the way it does on the map itself.
+                    float lift = Mathf.Clamp01(p.y / 4f) * 26f;
                     // A touch of noise so the ground doesn't read as a flat fill.
                     float n = Mathf.PerlinNoise(x * 0.11f, z * 0.11f) * 14f - 7f;
                     var c = walk ? ground : blocked;
+                    if (walk) n += lift;
                     terrain[z * Res + x] = new Color32((byte)Mathf.Clamp(c.r + n, 0, 255), (byte)Mathf.Clamp(c.g + n, 0, 255), (byte)Mathf.Clamp(c.b + n, 0, 255), 255);
                 }
         }
@@ -202,13 +206,12 @@ namespace OpenSC3
         {
             var cam = cameraRig ? cameraRig.Camera : Camera.main;
             if (!cam) return;
-            var ground = new Plane(Vector3.up, Vector3.zero);
             var corners = new Vector3[4];
             var vp = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
             for (int i = 0; i < 4; i++)
             {
                 var ray = cam.ViewportPointToRay(vp[i]);
-                corners[i] = ground.Raycast(ray, out float d) && d < 400f ? ray.GetPoint(d) : ray.GetPoint(200f);
+                corners[i] = GameUtil.GroundRaycast(ray, out var hit) ? hit : ray.GetPoint(200f);
                 corners[i].y = 0f;
             }
             var white = new Color32(240, 240, 240, 255);
@@ -223,7 +226,7 @@ namespace OpenSC3
             var r = rt.rect;
             if (!r.Contains(local)) return false;
             float u = (local.x - r.xMin) / r.width, v = (local.y - r.yMin) / r.height;
-            world = new Vector3(WorldMin + u * WorldSize, 0f, WorldMin + v * WorldSize);
+            world = GameUtil.OnGround(new Vector3(WorldMin + u * WorldSize, 0f, WorldMin + v * WorldSize));
             return true;
         }
 
@@ -242,8 +245,8 @@ namespace OpenSC3
             if (cam)
             {
                 var ray = cam.ViewportPointToRay(new Vector2(0.5f, 0.5f));
-                if (new Plane(Vector3.up, Vector3.zero).Raycast(ray, out float d))
-                    offset = GameUtil.Flat(ray.GetPoint(d) - cameraRig.transform.position);
+                if (GameUtil.GroundRaycast(ray, out var mid))
+                    offset = GameUtil.Flat(mid - cameraRig.transform.position);
             }
             cameraRig.FocusOn(world - offset);
         }

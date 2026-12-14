@@ -14,9 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::OpenSC3.BuildingData
   displayName: Command Hall
   description: Main base. Trains every unit and accepts crystal.
-  cost: 100
-  buildTime: 30
-  buildHotkey: 0
+  cost: 400
+  buildTime: 60
+  buildHotkey: 17
   requires: {fileID: 0}
   maxHealth: 3000
   armor: 2

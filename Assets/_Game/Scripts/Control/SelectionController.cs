@@ -528,9 +528,9 @@ namespace OpenSC3
                 groundPoint = hit.point;
                 any = true;
             }
-            if (new Plane(Vector3.up, Vector3.zero).Raycast(ray, out float enter))
+            if (GameUtil.GroundRaycast(ray, out var ground))
             {
-                groundPoint = ray.GetPoint(enter);
+                groundPoint = ground;
                 any = true;
             }
             return any;

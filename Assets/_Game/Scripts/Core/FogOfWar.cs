@@ -124,15 +124,26 @@ namespace OpenSC3
             UpdateEntities(gm.PlayerTeam);
         }
 
+        float[] cellHeight;
+        /// <summary>Ground this much higher than the viewer can't be seen from below.</summary>
+        const float HighGroundStep = 1.2f;
+
         void Recompute(int team)
         {
+            if (cellHeight == null)
+            {
+                cellHeight = new float[Res * Res];
+                for (int z = 0; z < Res; z++)
+                    for (int x = 0; x < Res; x++)
+                        cellHeight[z * Res + x] = GameUtil.GroundHeight(new Vector3(WorldMin + (x + 0.5f) * CellSize, 0f, WorldMin + (z + 0.5f) * CellSize));
+            }
             Array.Clear(visible, 0, visible.Length);
             foreach (var e in Entity.All)
                 if (e.Team == team && e.IsAlive)
-                    Reveal(e.transform.position, e.SightRange + (e is Building ? e.Radius * 0.6f : 0f));
+                    Reveal(e.transform.position, e.SightRange + (e is Building ? e.Radius * 0.6f : 0f), GameUtil.GroundHeight(e.transform.position));
         }
 
-        void Reveal(Vector3 center, float range)
+        void Reveal(Vector3 center, float range, float eye)
         {
             Cell(center, out int cx, out int cz);
             float rc = range / CellSize;
@@ -146,6 +157,7 @@ namespace OpenSC3
                     float v = Mathf.Clamp01((rc - Mathf.Sqrt(dx * dx + dz * dz)) / Soft + 0.5f);
                     if (v <= 0f) continue;
                     int i = z * Res + x;
+                    if (cellHeight[i] > eye + HighGroundStep) continue;
                     if (v > visible[i]) visible[i] = v;
                     if (v > explored[i]) explored[i] = v;
                 }

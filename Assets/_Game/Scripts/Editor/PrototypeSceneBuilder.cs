@@ -15,7 +15,7 @@ namespace OpenSC3.EditorTools
     /// Existing data assets and materials are reused, so tuning done in the Inspector is kept.
     /// </summary>
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // editor-only cache of generated noise waves
-    public static class PrototypeSceneBuilder
+    public static partial class PrototypeSceneBuilder
     {
         const string Root = "Assets/_Game";
         const string DataDir = Root + "/Data";
@@ -122,7 +122,8 @@ namespace OpenSC3.EditorTools
             foundry.trainable = new[] { atlas, wyrm, strider }.Where(u => u).ToArray();
             hall.trainable = new[] { worker };
             hall.supplyProvided = 20; hall.maxSupplyUpgrades = 0; hall.visual = BuildingVisual.Hall;
-            worker.buildable = new[] { depot, barracks, foundry };
+            hall.cost = 400; hall.buildTime = 60f; hall.buildHotkey = Key.C;
+            worker.buildable = new[] { depot, barracks, foundry, hall };
             worker.hotkey = Key.Q; trooper.hotkey = Key.Q; ranger.hotkey = Key.W;
             if (atlas) { atlas.hotkey = Key.Q; atlas.attackStyle = AttackStyle.Shell; atlas.splashRadius = 1.2f; }
             if (wyrm) { wyrm.hotkey = Key.W; wyrm.attackStyle = AttackStyle.Shell; wyrm.splashRadius = 2.2f; }
@@ -180,61 +181,33 @@ namespace OpenSC3.EditorTools
             surface.collectObjects = CollectObjects.Children;
             surface.useGeometry = NavMeshCollectGeometry.RenderMeshes;
 
-            var plane = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            plane.name = "Ground";
-            plane.transform.SetParent(map.transform);
-            plane.transform.localScale = new Vector3(14f, 1f, 14f);
-            plane.GetComponent<Renderer>().sharedMaterial = ground;
-
-            // Border walls so the playable area reads clearly.
-            const float half = 70f;
-            for (int i = 0; i < 4; i++)
-            {
-                var wall = Block(map.transform, "Cliff", cliff, Vector3.zero, new Vector3(half * 2f + 6f, 4f, 6f));
-                float a = i * 90f;
-                wall.transform.rotation = Quaternion.Euler(0f, a, 0f);
-                wall.transform.position = Quaternion.Euler(0f, a, 0f) * new Vector3(0f, 2f, half + 3f);
-            }
+            BuildTerrain(map.transform, out _);
 
             var rockMeshes = new Mesh[4];
             for (int i = 0; i < rockMeshes.Length; i++) rockMeshes[i] = RockMesh(i);
+            PlaceRocks(map.transform, rock, rockMeshes);
 
-            // Rock clusters break up the middle of the map (mirrored so both sides are equal).
-            var rng = new System.Random(1337);
-            float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
-            var rockSpots = new List<Vector3>
-            {
-                new(-6f, 0, 4f), new(8f, 0, -10f), new(-22f, 0, 10f), new(-14f, 0, 28f), new(-30f, 0, -6f),
-                new(14f, 0, 18f), new(-40f, 0, 22f), new(2f, 0, -30f),
-            };
-            foreach (var spot in rockSpots)
-            {
-                foreach (var p in new[] { spot, -spot })
-                {
-                    int pieces = rng.Next(2, 4);
-                    for (int k = 0; k < pieces; k++)
-                    {
-                        var size = new Vector3(R(2f, 4.5f), R(1.4f, 3.2f), R(2f, 4.5f));
-                        var pos = p + new Vector3(R(-2f, 2f), size.y * 0.5f, R(-2f, 2f));
-                        var b = Rock(map.transform, rock, pos, size, rockMeshes[rng.Next(rockMeshes.Length)]);
-                        b.transform.rotation = Quaternion.Euler(R(-6f, 6f), R(0f, 90f), R(-6f, 6f));
-                    }
-                }
-            }
-
-            // Bases face each other across the diagonal.
-            var playerPos = new Vector3(-44f, 0f, -44f);
-            var enemyPos = new Vector3(44f, 0f, 44f);
-            var playerHall = EntityFactory.CreateBuilding(hall, 0, playerPos, Quaternion.LookRotation(-playerPos), config);
-            var enemyHall = EntityFactory.CreateBuilding(hall, 1, enemyPos, Quaternion.LookRotation(-enemyPos), config);
+            // Bases: a raised main for each side, a natural below its ramp and a contested third.
+            var playerPos = Ground(Side.mainHall);
+            var enemyPos = Ground(-Side.mainHall);
+            var playerHall = EntityFactory.CreateBuilding(hall, 0, playerPos, Quaternion.LookRotation(Flat(-playerPos)), config);
+            var enemyHall = EntityFactory.CreateBuilding(hall, 1, enemyPos, Quaternion.LookRotation(Flat(-enemyPos)), config);
 
             var crystals = new GameObject("Crystal Fields").transform;
+            var sites = new GameObject("Expansion Sites").transform;
             int seed = 1;
-            PlaceField(crystals, playerPos, playerPos.normalized, 10.5f, 8, 750, config, ref seed);
-            PlaceField(crystals, enemyPos, enemyPos.normalized, 10.5f, 8, 750, config, ref seed);
-            // Contested expansions in the middle.
-            PlaceField(crystals, new Vector3(-30f, 0f, 30f), new Vector3(-1f, 0f, 1f).normalized, 5f, 5, 600, config, ref seed);
-            PlaceField(crystals, new Vector3(30f, 0f, -30f), new Vector3(1f, 0f, -1f).normalized, 5f, 5, 600, config, ref seed);
+            foreach (float m in new[] { 1f, -1f })
+            {
+                PlaceField(crystals, Side.mainHall * m, Side.mainFieldDir * m, 10.5f, 8, 750, config, ref seed);
+                PlaceField(crystals, Side.naturalHall * m, Side.naturalFieldDir * m, 8.5f, 6, 650, config, ref seed);
+                PlaceField(crystals, Side.thirdHall * m, Side.thirdFieldDir * m, 7f, 5, 600, config, ref seed);
+                foreach (var spot in new[] { Side.naturalHall * m, Side.thirdHall * m })
+                {
+                    var site = new GameObject("Expansion Site", typeof(ExpansionSite));
+                    site.transform.SetParent(sites);
+                    site.transform.position = Ground(spot);
+                }
+            }
 
             var entities = new GameObject("Bases").transform;
             playerHall.transform.SetParent(entities);
@@ -276,6 +249,8 @@ namespace OpenSC3.EditorTools
             Debug.Log($"OpenSC3: built {ScenePath}");
         }
 
+        static Vector3 Flat(Vector3 v) => new(v.x, 0f, v.z);
+
         static void PlaceField(Transform parent, Vector3 basePos, Vector3 awayDir, float radius, int count, int amount, GameConfig cfg, ref int seed)
         {
             float spread = count > 5 ? 110f : 160f;
@@ -284,7 +259,7 @@ namespace OpenSC3.EditorTools
                 float t = count == 1 ? 0f : i / (float)(count - 1) - 0.5f;
                 var dir = Quaternion.Euler(0f, t * spread, 0f) * awayDir;
                 float r = radius + (i % 2) * 1.6f;
-                var node = EntityFactory.CreateCrystalNode(basePos + dir * r, amount, cfg, seed++);
+                var node = EntityFactory.CreateCrystalNode(Ground(basePos + dir * r), amount, cfg, seed++);
                 node.transform.SetParent(parent);
             }
         }
@@ -308,7 +283,7 @@ namespace OpenSC3.EditorTools
             var go = new GameObject("Rock", typeof(MeshFilter), typeof(MeshRenderer));
             go.transform.SetParent(parent);
             // The mesh sits on y = 0, so place it on the ground and let it be a little taller than the box was.
-            go.transform.position = new Vector3(pos.x, -0.15f, pos.z);
+            go.transform.position = new Vector3(pos.x, pos.y - 0.15f, pos.z);
             go.transform.localScale = new Vector3(size.x, size.y * 1.15f, size.z);
             go.GetComponent<MeshFilter>().sharedMesh = mesh;
             go.GetComponent<MeshRenderer>().sharedMaterial = mat;

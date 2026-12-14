@@ -94,6 +94,7 @@ namespace OpenSC3
             transform.position += panVelocity * dt;
 
             distance = Mathf.Lerp(distance, targetDistance, 1f - Mathf.Exp(-zoomSmoothing * dt));
+            pivotHeight = Mathf.Lerp(pivotHeight, GroundUnderPivot(), 1f - Mathf.Exp(-4f * dt));
             ClampPivot();
             Apply();
         }
@@ -102,6 +103,7 @@ namespace OpenSC3
         {
             panVelocity = Vector3.zero;
             transform.position = new Vector3(worldPoint.x, 0f, worldPoint.z);
+            pivotHeight = GroundUnderPivot();
             ClampPivot();
             Apply();
         }
@@ -111,8 +113,24 @@ namespace OpenSC3
             var p = transform.position;
             p.x = Mathf.Clamp(p.x, boundsMin.x, boundsMax.x);
             p.z = Mathf.Clamp(p.z, boundsMin.y, boundsMax.y);
-            p.y = 0f;
+            p.y = pivotHeight;
             transform.position = p;
+        }
+
+        float pivotHeight;
+
+        /// <summary>Average ground height around the pivot, so the view rises gently onto high ground
+        /// instead of jumping at every cliff. The map-edge cliffs are ignored.</summary>
+        float GroundUnderPivot()
+        {
+            var c = transform.position;
+            float sum = GameUtil.GroundHeight(c) * 2f;
+            for (int i = 0; i < 6; i++)
+            {
+                float a = i * Mathf.PI / 3f;
+                sum += GameUtil.GroundHeight(c + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 5f);
+            }
+            return Mathf.Min(sum / 8f, 4.5f);
         }
 
         void Apply()

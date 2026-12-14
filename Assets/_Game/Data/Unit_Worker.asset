@@ -34,6 +34,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 577b5fab7e7bb064381b8c58ca807462, type: 2}
   - {fileID: 11400000, guid: 825e63d53c4dde44b960b41ae5308539, type: 2}
   - {fileID: 11400000, guid: ff02b7361722c25489a7995c1a8542aa, type: 2}
+  - {fileID: 11400000, guid: 38dfa975337fb3245967dd09982224b6, type: 2}
   visual: 0
   attackStyle: 0
   splashRadius: 0

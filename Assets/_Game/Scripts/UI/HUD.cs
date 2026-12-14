@@ -482,7 +482,7 @@ namespace OpenSC3
                 ? "Left-click / drag: select   Double-click: all of a type   Right-click: move, attack, gather, set rally\n" +
                   "A + click: attack-move   S: stop   Ctrl+1-9: save group   1-9: recall (twice to jump)\n" +
                   "F1: idle workers   Space: jump to last alert   Arrows / screen edge / middle-drag: pan   Wheel: zoom\n" +
-                  "Workers selected: D depot, B barracks, F foundry, then click to place (Shift keeps placing, Esc cancels)\n" +
+                  "Workers selected: D depot, B barracks, F foundry, C command hall, then click to place (Shift for more, Esc cancels)\n" +
                   "Building selected: Q W E train, Backspace cancels   M: mute   <color=#9AA3AE>H: hide help</color>"
                 : "<color=#9AA3AE>H: controls</color>";
         }

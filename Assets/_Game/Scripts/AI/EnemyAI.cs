@@ -60,7 +60,9 @@ namespace OpenSC3
             foreach (var w in workers)
             {
                 if (w.Order != UnitOrder.Idle) continue;
-                var node = ResourceNode.FindNearest(main.transform.position, 30f) ?? ResourceNode.FindNearest(w.transform.position, 200f);
+                var drop = Building.FindNearestDropOff(team, w.transform.position);
+                var node = ResourceNode.FindNearest(drop ? drop.transform.position : main.transform.position, 30f);
+                if (!node) node = ResourceNode.FindNearest(w.transform.position, 200f);
                 if (node) w.CommandGather(node);
             }
 
@@ -167,7 +169,39 @@ namespace OpenSC3
             if (foundry && t > 170f && Count(buildings, foundry, true) == 0 && Building.HasCompleted(team, barracks))
             { TryBuild(gm, foundry, main, workers, toward); return; }
             if (barracks && t > 260f && Count(buildings, barracks, true) == 1 && gm.Crystals(team) > 300 && !AnyUnfinished(buildings, barracks))
-                TryBuild(gm, barracks, main, workers, toward);
+            { TryBuild(gm, barracks, main, workers, toward); return; }
+
+            // Expand to the closest free base once the army is going, then again later.
+            var hall = FindBuildable(workers, BuildingVisual.Hall);
+            int halls = Count(buildings, hall, true);
+            if (hall && !AnyUnfinished(buildings, hall) && ((t > 300f && halls < 2) || (t > 600f && halls < 3)))
+                TryExpand(hall, main, workers);
+        }
+
+        void TryExpand(BuildingData hall, Building main, List<Unit> workers)
+        {
+            if (Construction.CanAfford(hall, team) != PlaceResult.Ok) return;
+            ExpansionSite pick = null;
+            float best = float.MaxValue;
+            foreach (var s in ExpansionSite.All)
+            {
+                if (s.Taken) continue;
+                float d = GameUtil.FlatDistance(s.transform.position, main.transform.position);
+                if (d < best) { best = d; pick = s; }
+            }
+            if (!pick) return;
+            var site = Construction.Snap(pick.transform.position);
+            if (Construction.CheckSite(hall, site, Quaternion.identity, team) != PlaceResult.Ok
+                && !Construction.FindSite(hall, team, pick.transform.position, main.transform.position, out site)) return;
+            Unit builder = null;
+            best = float.MaxValue;
+            foreach (var w in workers)
+            {
+                if (w.Order == UnitOrder.Build) continue;
+                float d = GameUtil.FlatDistance(w.transform.position, site) + (w.Carried > 0 ? 15f : 0f);
+                if (d < best) { best = d; builder = w; }
+            }
+            if (builder) Construction.PlaceFoundation(hall, team, site, Quaternion.identity, builder, out _);
         }
 
         void TryBuild(GameManager gm, BuildingData type, Building main, List<Unit> workers, Vector3 toward)
