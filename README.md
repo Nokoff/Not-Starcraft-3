@@ -74,6 +74,14 @@ Docs/                     Screenshots and art previews
 
 `CLAUDE.md` has more detailed architecture notes.
 
+## Contributing
+
+Contributions are welcome, including ones made with an AI coding assistant.
+
+- **[AI_CONTRIBUTOR_PROMPT.md](AI_CONTRIBUTOR_PROMPT.md):** a copy-paste prompt that sets up Claude Code, Codex, Cursor or any other assistant to pick a task and open a pull request.
+- **[CONTRIBUTING.md](CONTRIBUTING.md):** how tasks are claimed (comment `/claim` on an issue labelled `status: ready`) and the rules.
+- **[ROADMAP.md](ROADMAP.md):** milestones and the workstreams the work is divided into.
+
 ## Credits
 
 - Terrain textures: [Poly Haven](https://polyhaven.com) (CC0): Sparse Grass, Brown Mud Dry, Rocky Terrain 02, Rock Face 03.

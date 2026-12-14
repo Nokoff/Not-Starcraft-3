@@ -1,0 +1,29 @@
+# Label set for the issue tracker (see CONTRIBUTING.md and ROADMAP.md).
+# Not applied automatically; the maintainer creates these once.
+- { name: "area: economy",   color: "f9d65c", description: "Gathering, workers, supply, income" }
+- { name: "area: combat",    color: "e4606d", description: "Units, weapons, projectiles, balance" }
+- { name: "area: buildings", color: "c98a4b", description: "Construction, placement, tech tree, training" }
+- { name: "area: ai",        color: "8b5cf6", description: "Enemy AI and difficulty" }
+- { name: "area: maps",      color: "4c9a5a", description: "Terrain, layouts, new maps" }
+- { name: "area: ui",        color: "3b82f6", description: "HUD, menus, minimap, camera, controls" }
+- { name: "area: visuals",   color: "06b6d4", description: "Fog, effects, shaders, lighting" }
+- { name: "area: art",       color: "ec4899", description: "Models, rigs, animation, textures" }
+- { name: "area: audio",     color: "14b8a6", description: "Sound effects and music" }
+- { name: "area: netcode",   color: "64748b", description: "Multiplayer, determinism, WebGL" }
+- { name: "area: tooling",   color: "78716c", description: "Tests, CI, editor tools, repo hygiene" }
+- { name: "area: design",    color: "a855f7", description: "Factions, lore, names, game rules" }
+- { name: "area: docs",      color: "0ea5e9", description: "README, guides, screenshots" }
+- { name: "type: bug",       color: "d73a4a", description: "Something is broken" }
+- { name: "type: feature",   color: "a2eeef", description: "New functionality or content" }
+- { name: "type: polish",    color: "bfd4f2", description: "Improves something that already works" }
+- { name: "type: design",    color: "d4c5f9", description: "A decision to make before building" }
+- { name: "size: S",         color: "c2e0c6", description: "About an evening" }
+- { name: "size: M",         color: "fef2c0", description: "About a weekend" }
+- { name: "size: L",         color: "f9c0c0", description: "More than a weekend; consider splitting" }
+- { name: "status: needs triage", color: "ededed", description: "New; waiting for a maintainer to scope it" }
+- { name: "status: ready",   color: "0e8a16", description: "Scoped and agreed; comment /claim to take it" }
+- { name: "status: claimed", color: "fbca04", description: "Someone is working on it (see assignee)" }
+- { name: "status: needs design", color: "5319e7", description: "Needs a decision before code" }
+- { name: "status: blocked", color: "b60205", description: "Waiting on another issue" }
+- { name: "good first issue", color: "7057ff", description: "Small and self-contained; great first PR" }
+- { name: "help wanted",     color: "008672", description: "Extra attention is needed" }

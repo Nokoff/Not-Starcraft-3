@@ -1,0 +1,67 @@
+name: Task proposal
+description: Propose a feature, improvement or piece of content you'd like to work on (or see done).
+labels: ["status: needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A maintainer or area lead will add labels and mark it `status: ready` when it's agreed. Then anyone (including you) can comment `/claim`.
+        Please keep it original: no names, units, lore or art from existing games.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: See ROADMAP.md for what each area covers.
+      options:
+        - economy
+        - combat
+        - buildings
+        - ai
+        - maps
+        - ui
+        - visuals
+        - art
+        - audio
+        - netcode
+        - tooling
+        - design
+        - docs
+        - not sure
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: What and why
+      description: What should change, and why it makes the game better.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: A short checklist that tells a reviewer the task is finished.
+      placeholder: |
+        - [ ] The AI trains workers until each base has 2 per deposit
+        - [ ] No new Console warnings
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Likely files
+      description: Optional. Which scripts, assets or folders this probably touches.
+  - type: dropdown
+    id: size
+    attributes:
+      label: Rough size
+      options:
+        - "S (an evening)"
+        - "M (a weekend)"
+        - "L (more than a weekend; consider splitting)"
+  - type: checkboxes
+    id: self
+    attributes:
+      label: Volunteering
+      options:
+        - label: I'd like to work on this myself once it's marked ready.
