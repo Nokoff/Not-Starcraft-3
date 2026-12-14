@@ -49,7 +49,7 @@ When an area has a regular contributor who knows it well, they can become its le
 
 ## Known gaps (0.2 backlog)
 
-The starter issues for these are drafted in [`Docs/backlog/starter-issues.md`](Docs/backlog/starter-issues.md).
+Each of these has an issue: see the [open issues](https://github.com/Nokoff/Not-Starcraft-3/issues).
 
 - The AI stops at 8 workers, so its expansions never get mined properly (two per deposit would need about 16 per base).
 - The AI's difficulty comes from income multipliers rather than better play.
