@@ -33,3 +33,4 @@ MonoBehaviour:
   visual: 0
   bodyScale: {x: 0.62, y: 0.45, z: 0.62}
   modelPrefab: {fileID: 8582946732031323032, guid: 1dddcdd4b8f01514798a23cd9b795eff, type: 3}
+  modelScale: 1.3

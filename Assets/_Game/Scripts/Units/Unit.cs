@@ -17,6 +17,7 @@ namespace OpenSC3
 
         [SerializeField] UnitData data;
         [SerializeField] GameObject cargoVisual;
+        [SerializeField] float visualHeight = 1.2f;
 
         NavMeshAgent agent;
         UnitOrder order;
@@ -33,6 +34,8 @@ namespace OpenSC3
         int carried;
         GatherPhase phase;
         float harvestTimer;
+        float walkPhase;
+        float idleSeed;
 
         public UnitData Data => data;
         public UnitOrder Order => order;
@@ -46,12 +49,14 @@ namespace OpenSC3
         public override float MaxHealth => data.maxHealth;
         public override int Armor => data.armor;
         public override float SightRange => data.sightRange;
-        public override float BarHeight => data.bodyScale.y * 2f + 0.5f;
+        public override float BarHeight => visualHeight + 0.45f;
+        public override Vector3 Center => transform.position + Vector3.up * (visualHeight * 0.55f);
 
-        public void Configure(UnitData unitData, int team, Transform visual, GameObject ring, GameObject cargo)
+        public void Configure(UnitData unitData, int team, Transform visual, GameObject ring, GameObject cargo, float height)
         {
             data = unitData;
             cargoVisual = cargo;
+            visualHeight = height;
             SetupEntity(team, ring, visual);
         }
 
@@ -61,6 +66,7 @@ namespace OpenSC3
             Radius = data.radius;
             agent = GetComponent<NavMeshAgent>();
             if (VisualRoot) visualRest = VisualRoot.localPosition;
+            idleSeed = Random.value * 10f;
             if (cargoVisual) cargoVisual.SetActive(false);
         }
 
@@ -228,15 +234,23 @@ namespace OpenSC3
 
         void Strike(Entity victim)
         {
+            var impact = victim.ClosestPoint(transform.position) + Vector3.up * Mathf.Min(victim.BarHeight * 0.45f, 2.5f);
             if (data.IsRanged)
             {
                 var cfg = GameManager.Instance ? GameManager.Instance.Config : null;
-                var from = transform.position + Vector3.up * (data.bodyScale.y * 1.3f) + transform.forward * 0.4f;
-                var to = victim.transform.position + Vector3.up * 0.8f;
-                if (cfg) Effects.Tracer(from, to, cfg.tracerMaterial, Team == 0 ? new Color(1f, 0.95f, 0.6f) : new Color(1f, 0.55f, 0.4f));
+                var from = transform.position + Vector3.up * (visualHeight * 0.65f) + transform.forward * (Radius + 0.2f);
+                var color = Team == 0 ? new Color(1f, 0.95f, 0.6f) : new Color(1f, 0.6f, 0.45f);
+                if (cfg) Effects.Tracer(from, impact, cfg.tracerMaterial, color);
+                Effects.Flash(from, color, 0.5f + Radius * 0.3f, 0.06f);
+                SoundFX.PlayAt(Sfx.Shot, transform.position, 0.5f + Radius * 0.2f);
             }
-            else lungeTimer = 0.18f;
+            else
+            {
+                lungeTimer = 0.18f;
+                SoundFX.PlayAt(Sfx.Melee, transform.position, 0.6f);
+            }
 
+            Effects.Hit(impact, data.IsRanged);
             victim.TakeDamage(data.attackDamage, this);
         }
 
@@ -283,7 +297,9 @@ namespace OpenSC3
                     harvestTimer -= dt;
                     if (harvestTimer <= 0f)
                     {
+                        var nodePos = node.transform.position;
                         carried += node.Harvest(data.carryAmount);
+                        Effects.Burst(nodePos + Vector3.up * 0.8f, new Color(0.45f, 0.95f, 1f), 4, 2.5f, 0.1f, 0.35f);
                         dropOff = null;
                         phase = GatherPhase.Returning;
                     }
@@ -295,7 +311,7 @@ namespace OpenSC3
                     if (!dropOff) { CommandStop(); return; }
                     if (dropOff.EdgeDistance(transform.position) - Radius <= InteractReach)
                     {
-                        GameManager.Instance.AddCrystals(Team, carried);
+                        GameManager.Instance.DepositCrystals(Team, carried, transform.position);
                         carried = 0;
                         phase = GatherPhase.ToNode;
                         repathTimer = 0f;
@@ -343,20 +359,39 @@ namespace OpenSC3
             transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(dir), 720f * Time.deltaTime);
         }
 
+        // The models have no rigs, so movement is suggested with a bob, a lean and a recoil.
         void AnimateLunge(float dt)
         {
             if (!VisualRoot) return;
+            float speed = agent && agent.enabled ? agent.velocity.magnitude : 0f;
+            float moving = Mathf.Clamp01(speed / Mathf.Max(0.1f, data.moveSpeed));
+            walkPhase += dt * speed * (6f / Mathf.Max(0.6f, Radius * 2.2f));
+            float stride = Mathf.Clamp(visualHeight * 0.035f, 0.03f, 0.12f);
+
+            var offset = Vector3.up * (Mathf.Abs(Mathf.Sin(walkPhase)) * stride * moving);
+            float lean = moving * 6f;
+            float sway = Mathf.Sin(walkPhase) * 2.5f * moving;
+
             if (lungeTimer > 0f)
             {
                 lungeTimer -= dt;
                 float k = Mathf.Sin(Mathf.Clamp01(1f - lungeTimer / 0.18f) * Mathf.PI);
-                VisualRoot.localPosition = visualRest + Vector3.forward * (0.35f * k);
+                offset += Vector3.forward * (0.35f * k);
+                lean += 10f * k;
             }
             else if (IsHarvesting)
             {
-                VisualRoot.localPosition = visualRest + Vector3.up * (Mathf.Abs(Mathf.Sin(Time.time * 9f)) * 0.08f);
+                offset += Vector3.up * (Mathf.Abs(Mathf.Sin(Time.time * 9f)) * 0.08f);
+                lean += Mathf.Abs(Mathf.Sin(Time.time * 9f)) * 8f;
             }
-            else VisualRoot.localPosition = visualRest;
+            else if (moving < 0.05f)
+            {
+                // Idle: a slow breathing bob, offset per unit so a group doesn't move in lockstep.
+                offset += Vector3.up * (Mathf.Sin(Time.time * 1.6f + idleSeed) * stride * 0.25f);
+            }
+
+            VisualRoot.localPosition = visualRest + offset;
+            VisualRoot.localRotation = Quaternion.Euler(lean, 0f, sway);
         }
 
         protected override void OnDied()

@@ -45,6 +45,8 @@ namespace OpenSC3
         public Vector3 bodyScale = new(0.7f, 0.55f, 0.7f);
         [Tooltip("Optional model. When empty, a placeholder is built from primitives.")]
         public GameObject modelPrefab;
+        [Tooltip("Scales the model. Small infantry reads better slightly larger than life.")]
+        public float modelScale = 1f;
 
         public bool IsRanged => attackRange > 1.5f;
     }

@@ -22,7 +22,7 @@ MonoBehaviour:
   armor: 2
   sightRange: 10
   moveSpeed: 3
-  radius: 1.1
+  radius: 1.5
   attackDamage: 22
   attackRange: 7
   attackCooldown: 1.6
@@ -33,3 +33,4 @@ MonoBehaviour:
   visual: 2
   bodyScale: {x: 1.6, y: 1.1, z: 1.6}
   modelPrefab: {fileID: 382078030554140018, guid: 84ab1914a8fa14c409ec2e4142c20ee2, type: 3}
+  modelScale: 1

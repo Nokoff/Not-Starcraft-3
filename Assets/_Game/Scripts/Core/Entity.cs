@@ -29,6 +29,8 @@ namespace OpenSC3
         public abstract int Armor { get; }
         public abstract float SightRange { get; }
         public virtual float BarHeight => 2f;
+        /// <summary>Roughly the middle of the body, for effects.</summary>
+        public virtual Vector3 Center => transform.position + Vector3.up * (BarHeight * 0.45f);
 
         public event Action<Entity> Died;
 
@@ -75,6 +77,7 @@ namespace OpenSC3
             Health -= Mathf.Max(0.5f, amount - Armor);
             OnDamaged(attacker);
             CallForHelp(attacker);
+            if (GameManager.Instance) GameManager.Instance.ReportDamage(this);
             if (Health <= 0f) Die();
         }
 
@@ -102,6 +105,10 @@ namespace OpenSC3
             All.Remove(this);
             SetSelected(false);
             foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
+            var cfg = GameManager.Instance ? GameManager.Instance.Config : null;
+            float scale = Mathf.Clamp(Radius * 1.4f, 0.8f, 5f);
+            Effects.Death(Center, cfg ? cfg.TeamColor(team) : Color.grey, scale);
+            SoundFX.PlayAt(Radius > 2f ? Sfx.Explosion : Sfx.Death, transform.position, Radius > 2f ? 1f : 0.6f);
             OnDied();
             Died?.Invoke(this);
             StartCoroutine(DeathRoutine());

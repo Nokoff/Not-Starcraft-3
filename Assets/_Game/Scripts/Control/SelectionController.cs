@@ -29,9 +29,11 @@ namespace OpenSC3
         int lastGroupKey = -1;
         float lastGroupTime;
 
-        Transform marker;
-        Renderer markerRenderer;
-        float markerTimer;
+        Transform marker, hover, rallyMarker;
+        RingTint markerTint, hoverTint;
+        LineRenderer rallyLine;
+        float markerTimer, markerSize;
+        Color markerColor;
 
         public IReadOnlyList<Entity> Selected => selected;
         public bool AttackMode { get; private set; }
@@ -40,13 +42,40 @@ namespace OpenSC3
         void Awake()
         {
             if (!cam) cam = Camera.main;
-            var m = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            GameUtil.RemoveCollider(m);
-            m.name = "Command Marker";
-            marker = m.transform;
-            markerRenderer = m.GetComponent<Renderer>();
-            markerRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            m.SetActive(false);
+        }
+
+        void Start()
+        {
+            var cfg = GameManager.Instance ? GameManager.Instance.Config : null;
+            marker = Decal("Command Marker", cfg, out markerTint);
+            hover = Decal("Hover Ring", cfg, out hoverTint);
+            hoverTint.Color = new Color(1f, 1f, 1f, 0.35f);
+            rallyMarker = Decal("Rally Marker", cfg, out var rallyTint);
+            rallyTint.Color = new Color(0.45f, 1f, 0.55f, 0.9f);
+            rallyMarker.localScale = Vector3.one * 1.3f;
+
+            rallyLine = new GameObject("Rally Line").AddComponent<LineRenderer>();
+            rallyLine.sharedMaterial = cfg ? cfg.tracerMaterial : null;
+            rallyLine.startColor = rallyLine.endColor = new Color(0.45f, 1f, 0.55f, 0.6f);
+            rallyLine.startWidth = rallyLine.endWidth = 0.08f;
+            rallyLine.positionCount = 2;
+            rallyLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            rallyLine.gameObject.SetActive(false);
+        }
+
+        static Transform Decal(string name, GameConfig cfg, out RingTint tint)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            GameUtil.RemoveCollider(go);
+            go.name = name;
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            var r = go.GetComponent<Renderer>();
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            if (cfg && cfg.ringMaterial) r.sharedMaterial = cfg.ringMaterial;
+            tint = go.AddComponent<RingTint>();
+            go.SetActive(false);
+            return go.transform;
         }
 
         public bool IsSelected(Entity e) => selected.Contains(e);
@@ -66,6 +95,7 @@ namespace OpenSC3
         {
             selected.RemoveAll(e => !e || !e.IsAlive);
             UpdateMarker();
+            UpdateRallyDisplay();
 
             var mouse = Mouse.current;
             var kb = Keyboard.current;
@@ -75,6 +105,7 @@ namespace OpenSC3
 
             Vector2 mp = mouse.position.ReadValue();
             bool overUI = EventSystem.current && EventSystem.current.IsPointerOverGameObject();
+            UpdateHover(mp, overUI);
             bool shift = kb.shiftKey.isPressed;
 
             if (mouse.leftButton.wasPressedThisFrame && !overUI)
@@ -113,6 +144,9 @@ namespace OpenSC3
             if (kb.aKey.wasPressedThisFrame && HasOwnUnits(true)) AttackMode = true;
             if (kb.sKey.wasPressedThisFrame)
                 foreach (var u in OwnUnits()) u.CommandStop();
+            if (kb.f1Key.wasPressedThisFrame) SelectIdleWorkers();
+            if (kb.spaceKey.wasPressedThisFrame && cameraRig && GameManager.Instance && GameManager.Instance.LastAlertPosition is Vector3 alert)
+                cameraRig.FocusOn(alert);
 
             bool ctrl = kb.ctrlKey.isPressed;
             for (int i = 0; i < GroupKeys.Length; i++)
@@ -138,6 +172,43 @@ namespace OpenSC3
         // ---------- Selection ----------
 
         void ClickSelect(Vector2 mp, bool shift)
+        {
+            ClickSelectInner(mp, shift);
+            PlaySelectSound();
+        }
+
+        void PlaySelectSound()
+        {
+            foreach (var e in selected)
+                if (e.Team == PlayerTeam) { SoundFX.Play(Sfx.Select); return; }
+        }
+
+        /// <summary>Select every idle worker; press again to cycle the camera through them.</summary>
+        public void SelectIdleWorkers()
+        {
+            var idle = new List<Entity>();
+            foreach (var e in Entity.All)
+                if (e is Unit u && u.Team == PlayerTeam && u.IsWorker && u.Order == UnitOrder.Idle) idle.Add(u);
+            if (idle.Count == 0) { SoundFX.Play(Sfx.Error, 0.6f); return; }
+            SetSelection(idle);
+            SoundFX.Play(Sfx.Select);
+            if (cameraRig) cameraRig.FocusOn(idle[idleCycle++ % idle.Count].transform.position);
+        }
+
+        int idleCycle;
+
+        public int IdleWorkerCount
+        {
+            get
+            {
+                int n = 0;
+                foreach (var e in Entity.All)
+                    if (e is Unit u && u.Team == PlayerTeam && u.IsWorker && u.Order == UnitOrder.Idle) n++;
+                return n;
+            }
+        }
+
+        void ClickSelectInner(Vector2 mp, bool shift)
         {
             Raycast(mp, out var entity, out _, out _);
 
@@ -179,6 +250,7 @@ namespace OpenSC3
             var pick = units.Count > 0 ? units : buildings;
             if (!shift || (selected.Count > 0 && selected[0].Team != PlayerTeam)) ClearSelection();
             foreach (var e in pick) Add(e);
+            if (pick.Count > 0) PlaySelectSound();
         }
 
         void SetSelection(List<Entity> list)
@@ -348,23 +420,61 @@ namespace OpenSC3
             return c / Mathf.Max(1, list.Count);
         }
 
+        const float MarkerTime = 0.5f;
+
         void ShowMarker(Vector3 pos, bool hostile, float size)
         {
+            if (!marker) return;
             var cfg = GameManager.Instance ? GameManager.Instance.Config : null;
-            if (cfg) markerRenderer.sharedMaterial = cfg.SelectionMaterial(hostile ? 1 : 0);
-            marker.position = new Vector3(pos.x, 0.05f, pos.z);
-            marker.localScale = new Vector3(size, 0.01f, size);
+            markerColor = cfg ? cfg.SelectionColor(hostile ? 1 : 0) : Color.green;
+            marker.position = new Vector3(pos.x, 0.07f, pos.z);
+            markerSize = Mathf.Max(1.2f, size);
             marker.gameObject.SetActive(true);
-            markerTimer = 0.45f;
+            markerTimer = MarkerTime;
+            SoundFX.Play(Sfx.Command, 0.8f);
+            UpdateMarker();
         }
 
+        // The marker shrinks onto the target and fades, like a click ripple played backwards.
         void UpdateMarker()
         {
-            if (markerTimer <= 0f) return;
+            if (!marker || markerTimer <= 0f) return;
             markerTimer -= Time.unscaledDeltaTime;
-            float s = marker.localScale.x * (1f - Time.unscaledDeltaTime * 2.5f);
-            marker.localScale = new Vector3(s, 0.01f, s);
+            float k = 1f - Mathf.Clamp01(markerTimer / MarkerTime);
+            float size = markerSize * Mathf.Lerp(1.8f, 0.9f, Mathf.Sqrt(k));
+            marker.localScale = new Vector3(size, size, 1f);
+            var c = markerColor;
+            c.a = 1f - k * k;
+            markerTint.Color = c;
             if (markerTimer <= 0f) marker.gameObject.SetActive(false);
+        }
+
+        void UpdateHover(Vector2 mp, bool overUI)
+        {
+            if (!hover) return;
+            Entity e = null;
+            if (!overUI) Raycast(mp, out e, out _, out _);
+            bool show = e && !selected.Contains(e);
+            hover.gameObject.SetActive(show);
+            if (!show) return;
+            float size = e is Building ? e.Radius * 3f : Mathf.Max(1.2f, e.Radius * 2.8f);
+            hover.position = new Vector3(e.transform.position.x, 0.06f, e.transform.position.z);
+            hover.localScale = new Vector3(size, size, 1f);
+            hoverTint.Color = e.Team == PlayerTeam ? new Color(1f, 1f, 1f, 0.35f) : new Color(1f, 0.4f, 0.3f, 0.45f);
+        }
+
+        void UpdateRallyDisplay()
+        {
+            if (!rallyMarker) return;
+            var b = PrimaryOwnBuilding;
+            bool show = b && b.HasRally;
+            rallyMarker.gameObject.SetActive(show);
+            rallyLine.gameObject.SetActive(show);
+            if (!show) return;
+            var p = b.RallyPoint;
+            rallyMarker.position = new Vector3(p.x, 0.08f, p.z);
+            rallyLine.SetPosition(0, b.transform.position + Vector3.up * 0.15f);
+            rallyLine.SetPosition(1, new Vector3(p.x, 0.15f, p.z));
         }
 
         void OnGUI()

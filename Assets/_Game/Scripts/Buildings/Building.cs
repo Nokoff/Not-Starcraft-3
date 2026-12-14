@@ -11,6 +11,8 @@ namespace OpenSC3
         [SerializeField] BuildingData data;
 
         readonly List<UnitData> queue = new();
+        int supplyUpgrades;
+        float upgradeProgress = -1f;
         float progress;
         Vector3 rallyPoint;
         bool hasRally;
@@ -40,6 +42,21 @@ namespace OpenSC3
         }
 
         public bool CanTrain(UnitData unit) => unit && data.trainable != null && System.Array.IndexOf(data.trainable, unit) >= 0;
+
+        /// <summary>Supply this building gives, including finished expansions.</summary>
+        public int SupplyProvided => data.supplyProvided + supplyUpgrades * data.supplyUpgradeAmount;
+        public bool IsUpgradingSupply => upgradeProgress >= 0f;
+        public float UpgradeProgress01 => IsUpgradingSupply ? Mathf.Clamp01(upgradeProgress / data.supplyUpgradeTime) : 0f;
+        public bool CanUpgradeSupply => data.maxSupplyUpgrades > 0 && supplyUpgrades < data.maxSupplyUpgrades && !IsUpgradingSupply;
+        public int SupplyUpgradesDone => supplyUpgrades;
+
+        public TrainResult TryUpgradeSupply()
+        {
+            if (!IsAlive || !CanUpgradeSupply) return TrainResult.QueueFull;
+            if (!GameManager.Instance.TrySpend(Team, data.supplyUpgradeCost)) return TrainResult.NotEnoughCrystal;
+            upgradeProgress = 0f;
+            return TrainResult.Ok;
+        }
 
         public int QueuedSupply()
         {
@@ -76,8 +93,19 @@ namespace OpenSC3
 
         void Update()
         {
-            if (!IsAlive || queue.Count == 0) return;
+            if (!IsAlive) return;
             if (GameManager.Instance && GameManager.Instance.IsGameOver) return;
+            if (IsUpgradingSupply)
+            {
+                upgradeProgress += Time.deltaTime;
+                if (upgradeProgress >= data.supplyUpgradeTime)
+                {
+                    upgradeProgress = -1f;
+                    supplyUpgrades++;
+                    if (Team == GameManager.Instance.PlayerTeam) SoundFX.Play(Sfx.Ready, 0.6f);
+                }
+            }
+            if (queue.Count == 0) return;
             progress += Time.deltaTime;
             if (progress < queue[0].trainTime) return;
 
@@ -94,6 +122,8 @@ namespace OpenSC3
             exitDir.Normalize();
             var spawnPos = transform.position + exitDir * (Radius + unitData.radius + 0.6f);
             var unit = EntityFactory.SpawnUnit(unitData, Team, spawnPos, Quaternion.LookRotation(exitDir), GameManager.Instance.Config);
+            if (Team == GameManager.Instance.PlayerTeam) SoundFX.Play(Sfx.Ready, 0.6f);
+            Effects.Burst(spawnPos + Vector3.up * 0.3f, new Color(0.6f, 0.9f, 1f), 10, 2f, 0.15f, 0.5f, 0.2f);
             if (hasRally)
             {
                 var n = unit.IsWorker ? ResourceNode.FindNearest(rallyPoint, 2.5f) : null;

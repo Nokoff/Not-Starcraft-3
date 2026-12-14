@@ -14,12 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::OpenSC3.BuildingData
   displayName: Command Hall
   description: Main base. Trains every unit and accepts crystal.
-  maxHealth: 2000
+  maxHealth: 3000
   armor: 2
   sightRange: 11
-  size: {x: 6, y: 4.5, z: 6}
-  supplyProvided: 30
+  size: {x: 8, y: 4.8, z: 8}
+  supplyProvided: 40
   isDropOff: 1
+  supplyUpgradeAmount: 10
+  supplyUpgradeCost: 100
+  supplyUpgradeTime: 20
+  maxSupplyUpgrades: 6
   trainable:
   - {fileID: 11400000, guid: b1190ae0f3e6d364190dc35464e3e729, type: 2}
   - {fileID: 11400000, guid: 3fd597a56e444df418e3505d1d578016, type: 2}

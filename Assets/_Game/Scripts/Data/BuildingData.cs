@@ -19,6 +19,12 @@ namespace OpenSC3
         [Tooltip("Workers can return gathered resources here.")]
         public bool isDropOff;
 
+        [Header("Supply expansion (researched at this building)")]
+        public int supplyUpgradeAmount = 10;
+        public int supplyUpgradeCost = 100;
+        public float supplyUpgradeTime = 20f;
+        public int maxSupplyUpgrades = 6;
+
         [Header("Production")]
         public UnitData[] trainable;
         public int maxQueue = 5;

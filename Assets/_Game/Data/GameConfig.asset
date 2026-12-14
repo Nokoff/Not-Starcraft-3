@@ -25,6 +25,13 @@ MonoBehaviour:
   crystalMaterial: {fileID: 2100000, guid: c67b26a8f593d0946b467c933f74558a, type: 2}
   crystalNodePrefab: {fileID: 1964522686990435591, guid: 0de46ea3469c5c84897c566b295b76a1, type: 3}
   tracerMaterial: {fileID: 2100000, guid: 88eb7f861705dc34abaa6064c6b61485, type: 2}
+  particleMaterial: {fileID: 2100000, guid: 99bfa5c80aba59042ac9a340aeb9eafa, type: 2}
+  ringMaterial: {fileID: 2100000, guid: 770c7fa61fe38a649bb988f7b4b8dd4d, type: 2}
+  teamColors:
+  - {r: 0.24, g: 0.5, b: 0.88, a: 1}
+  - {r: 0.85, g: 0.28, b: 0.23, a: 1}
+  friendlySelectionColor: {r: 0.36, g: 0.92, b: 0.42, a: 1}
+  hostileSelectionColor: {r: 1, g: 0.35, b: 0.29, a: 1}
   startingCrystals: 100
   maxSupply: 100
   startingUnits:

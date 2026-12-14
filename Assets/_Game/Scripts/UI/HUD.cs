@@ -23,7 +23,12 @@ namespace OpenSC3
         [SerializeField] SelectionController selection;
 
         Font font;
-        Text resourceText, titleText, detailText, queueText, messageText, bannerText, helpText, modeText;
+        Text resourceText, titleText, detailText, queueText, messageText, bannerText, helpText, modeText, clockText, idleText, tooltipText;
+        RectTransform tooltip;
+        GameObject idleButton;
+        bool helpOpen;
+        float helpAutoHide = 75f;
+        readonly List<(Vector3 pos, string text, Color color, float age)> floaters = new();
         RectTransform buttonRow;
         Image queueBar;
         readonly List<(Button button, UnitData unit, Text label)> trainButtons = new();
@@ -65,10 +70,20 @@ namespace OpenSC3
             // Controls help, top left.
             helpText = Label(root, 16, TextAnchor.UpperLeft, MutedText);
             Place(helpText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(18, -14), new Vector2(760, 120));
-            helpText.text =
-                "Left-click / drag: select   Double-click: select all of a type   Right-click: move, attack, gather, set rally\n" +
-                "A + click: attack-move   S: stop   Ctrl+1-9: save group   1-9: recall (twice to jump)\n" +
-                "Arrows / screen edge / middle-drag: pan   Wheel: zoom   With a base selected: Q W E train, Backspace cancels";
+            helpText.supportRichText = true;
+            SetHelp(true);
+
+            // Match clock, top centre.
+            var clockPanel = Panel(root, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -16), new Vector2(130, 44));
+            clockText = Label(clockPanel, 24, TextAnchor.MiddleCenter, TextColor);
+
+            // Idle workers, under the resource bar.
+            idleButton = Panel(root, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-16, -78), new Vector2(220, 40)).gameObject;
+            var ib = idleButton.AddComponent<Button>();
+            ib.onClick.AddListener(() => { if (selection) selection.SelectIdleWorkers(); });
+            idleText = Label((RectTransform)idleButton.transform, 18, TextAnchor.MiddleCenter, WarnColor);
+            idleText.raycastTarget = false;
+            idleButton.SetActive(false);
 
             // Selection panel, bottom centre.
             var bottom = Panel(root, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 16), new Vector2(980, 200));
@@ -90,14 +105,23 @@ namespace OpenSC3
             fillRt.offsetMin = fillRt.offsetMax = Vector2.zero;
             barBg.gameObject.SetActive(false);
 
-            buttonRow = new GameObject("Train Buttons", typeof(RectTransform), typeof(HorizontalLayoutGroup)).GetComponent<RectTransform>();
+            buttonRow = new GameObject("Train Buttons", typeof(RectTransform), typeof(GridLayoutGroup)).GetComponent<RectTransform>();
             buttonRow.SetParent(bottom, false);
-            Place(buttonRow, new Vector2(0, 1), new Vector2(0, 1), new Vector2(560, -64), new Vector2(400, 116));
-            var layout = buttonRow.GetComponent<HorizontalLayoutGroup>();
-            layout.spacing = 10;
-            layout.childForceExpandWidth = false;
-            layout.childForceExpandHeight = false;
+            Place(buttonRow, new Vector2(0, 1), new Vector2(0, 1), new Vector2(560, -62), new Vector2(400, 126));
+            var layout = buttonRow.GetComponent<GridLayoutGroup>();
+            layout.cellSize = new Vector2(94, 58);
+            layout.spacing = new Vector2(8, 8);
+            layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            layout.constraintCount = 4;
             layout.childAlignment = TextAnchor.UpperLeft;
+
+            // Tooltip for the train buttons, above the panel's right side.
+            tooltip = Panel(root, new Vector2(0.5f, 0), new Vector2(0, 0), new Vector2(70, 226), new Vector2(420, 150), new Color(0.04f, 0.05f, 0.07f, 0.94f));
+            tooltipText = Label(tooltip, 18, TextAnchor.UpperLeft, TextColor);
+            tooltipText.supportRichText = true;
+            tooltipText.rectTransform.offsetMin = new Vector2(14, 10);
+            tooltipText.rectTransform.offsetMax = new Vector2(-14, -10);
+            tooltip.gameObject.SetActive(false);
 
             // Messages and banner.
             modeText = Label(root, 24, TextAnchor.MiddleCenter, WarnColor);
@@ -151,33 +175,139 @@ namespace OpenSC3
             rt.sizeDelta = size;
         }
 
+        Button supplyButton;
+        Text supplyLabel;
+
+        Button MakeButton(string name, out Text label)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(buttonRow, false);
+            go.GetComponent<Image>().color = new Color(0.16f, 0.19f, 0.24f, 1f);
+            var button = go.GetComponent<Button>();
+            var colors = button.colors;
+            colors.highlightedColor = new Color(1.3f, 1.3f, 1.3f);
+            colors.disabledColor = new Color(0.55f, 0.55f, 0.55f, 0.7f);
+            button.colors = colors;
+            label = Label((RectTransform)go.transform, 14, TextAnchor.MiddleCenter, TextColor);
+            label.supportRichText = true;
+            label.lineSpacing = 0.9f;
+            return button;
+        }
+
         void RebuildButtons(Building building)
         {
             foreach (var tb in trainButtons) Destroy(tb.button.gameObject);
             trainButtons.Clear();
+            if (supplyButton) Destroy(supplyButton.gameObject);
+            supplyButton = null;
             shownBuilding = building;
-            if (!building || building.Data.trainable == null) return;
+            if (!building) return;
+
+            if (building.Data.maxSupplyUpgrades > 0)
+            {
+                supplyButton = MakeButton("Expand Supply", out supplyLabel);
+                supplyButton.onClick.AddListener(UpgradeSupply);
+                var trig = supplyButton.gameObject.AddComponent<EventTrigger>();
+                AddTrigger(trig, EventTriggerType.PointerEnter, () =>
+                {
+                    var d = shownBuilding ? shownBuilding.Data : null;
+                    if (!d) return;
+                    tooltipText.text = $"<b><size=22>Expand Supply</size></b>   <color=#9AA3AE>[Z]</color>\n" +
+                                       $"<color=#B8BEC6>Adds {d.supplyUpgradeAmount} supply to this {d.displayName}.</color>\n" +
+                                       $"<color=#73E6FF>{d.supplyUpgradeCost} crystal</color>   {d.supplyUpgradeTime:0}s   " +
+                                       $"({shownBuilding.SupplyUpgradesDone}/{d.maxSupplyUpgrades} done)";
+                    tooltip.gameObject.SetActive(true);
+                });
+                AddTrigger(trig, EventTriggerType.PointerExit, () => tooltip.gameObject.SetActive(false));
+            }
+            if (building.Data.trainable == null) return;
 
             foreach (var unit in building.Data.trainable)
             {
                 if (!unit) continue;
-                var go = new GameObject(unit.displayName, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
-                go.transform.SetParent(buttonRow, false);
-                var le = go.GetComponent<LayoutElement>();
-                le.preferredWidth = building.Data.trainable.Length > 4 ? 96 : 120;
-                le.preferredHeight = 110;
-                go.GetComponent<Image>().color = new Color(0.16f, 0.19f, 0.24f, 1f);
-                var button = go.GetComponent<Button>();
-                var colors = button.colors;
-                colors.highlightedColor = new Color(1.3f, 1.3f, 1.3f);
-                colors.disabledColor = new Color(0.55f, 0.55f, 0.55f, 0.7f);
-                button.colors = colors;
-                var label = Label((RectTransform)go.transform, 18, TextAnchor.MiddleCenter, TextColor);
-                label.supportRichText = true;
+                var button = MakeButton(unit.displayName, out var label);
+                var go = button.gameObject;
                 var captured = unit;
                 button.onClick.AddListener(() => Train(captured));
+                var trigger = go.AddComponent<EventTrigger>();
+                AddTrigger(trigger, EventTriggerType.PointerEnter, () => ShowTooltip(captured));
+                AddTrigger(trigger, EventTriggerType.PointerExit, () => tooltip.gameObject.SetActive(false));
                 trainButtons.Add((button, unit, label));
             }
+        }
+
+        static void AddTrigger(EventTrigger trigger, EventTriggerType type, System.Action action)
+        {
+            var entry = new EventTrigger.Entry { eventID = type };
+            entry.callback.AddListener(_ => action());
+            trigger.triggers.Add(entry);
+        }
+
+        void ShowTooltip(UnitData u)
+        {
+            sb.Clear();
+            sb.Append($"<b><size=22>{u.displayName}</size></b>   <color=#9AA3AE>[{u.hotkey}]</color>\n");
+            if (!string.IsNullOrEmpty(u.description)) sb.Append($"<color=#B8BEC6>{u.description}</color>\n");
+            sb.Append($"<color=#73E6FF>{u.cost} crystal</color>   {u.supply} supply   {u.trainTime:0}s\n");
+            sb.Append($"Health {u.maxHealth:0}   Armor {u.armor}   Speed {u.moveSpeed:0.#}\n");
+            if (u.attackDamage > 0f)
+                sb.Append($"Damage {u.attackDamage:0} every {u.attackCooldown:0.#}s   Range {(u.IsRanged ? u.attackRange.ToString("0") : "melee")}");
+            if (u.canGather) sb.Append("\nGathers crystal");
+            tooltipText.text = sb.ToString();
+            tooltip.gameObject.SetActive(true);
+        }
+
+        void SetHelp(bool open)
+        {
+            helpOpen = open;
+            helpText.text = open
+                ? "Left-click / drag: select   Double-click: all of a type   Right-click: move, attack, gather, set rally\n" +
+                  "A + click: attack-move   S: stop   Ctrl+1-9: save group   1-9: recall (twice to jump)\n" +
+                  "F1: idle workers   Space: jump to last alert   Arrows / screen edge / middle-drag: pan   Wheel: zoom\n" +
+                  "Base selected: Q W E R T Y train, Z expand supply, Backspace cancels   M: mute   <color=#9AA3AE>H: hide help</color>"
+                : "<color=#9AA3AE>H: controls</color>";
+        }
+
+        void OnEnable()
+        {
+            if (GameManager.Instance) Subscribe();
+        }
+
+        void Start() => Subscribe();
+
+        bool subscribed;
+
+        void Subscribe()
+        {
+            if (subscribed || !GameManager.Instance) return;
+            subscribed = true;
+            GameManager.Instance.CrystalsDeposited += OnDeposit;
+            GameManager.Instance.PlayerAttacked += OnPlayerAttacked;
+        }
+
+        void OnDisable()
+        {
+            if (!subscribed || !GameManager.Instance) return;
+            subscribed = false;
+            GameManager.Instance.CrystalsDeposited -= OnDeposit;
+            GameManager.Instance.PlayerAttacked -= OnPlayerAttacked;
+        }
+
+        void OnDeposit(int team, int amount, Vector3 where)
+        {
+            if (team != GameManager.Instance.PlayerTeam) return;
+            floaters.Add((where + Vector3.up * 2f, $"+{amount}", CrystalColor, 0f));
+            SoundFX.PlayAt(Sfx.Deposit, where, 0.6f);
+        }
+
+        void OnPlayerAttacked(Vector3 where)
+        {
+            var cam = Camera.main;
+            var vp = cam ? cam.WorldToViewportPoint(where) : Vector3.zero;
+            bool onScreen = vp.z > 0f && vp.x > 0f && vp.x < 1f && vp.y > 0f && vp.y < 1f;
+            if (onScreen) return; // the player can already see the fight
+            ShowMessage("You are under attack!  (Space to look)", 4f);
+            SoundFX.Play(Sfx.Alert, 0.8f);
         }
 
         // ---------- Runtime ----------
@@ -197,6 +327,26 @@ namespace OpenSC3
             UpdateSelectionPanel(gm, building);
             UpdateButtons(gm, building);
             HandleTrainHotkeys(building);
+
+            int secs = Mathf.FloorToInt(gm.MatchTime);
+            clockText.text = $"{secs / 60:00}:{secs % 60:00}";
+
+            int idle = selection ? selection.IdleWorkerCount : 0;
+            idleButton.SetActive(idle > 0 && !gm.IsGameOver);
+            if (idle > 0) idleText.text = $"Idle workers: {idle}  (F1)";
+
+            var kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.hKey.wasPressedThisFrame) { SetHelp(!helpOpen); helpAutoHide = -1f; }
+                if (kb.mKey.wasPressedThisFrame)
+                {
+                    SoundFX.Muted = !SoundFX.Muted;
+                    ShowMessage(SoundFX.Muted ? "Sound off" : "Sound on", 1.2f);
+                }
+            }
+            if (helpAutoHide > 0f && gm.MatchTime > helpAutoHide) { SetHelp(false); helpAutoHide = -1f; }
+            if (!building && tooltip.gameObject.activeSelf) tooltip.gameObject.SetActive(false);
 
             modeText.text = selection && selection.AttackMode ? "Attack-move: left-click a point or an enemy (right-click to cancel)" : "";
             if (messageTimer > 0f)
@@ -241,7 +391,7 @@ namespace OpenSC3
                 }
                 else if (e is Building b)
                 {
-                    sb.Append($"Provides {b.Data.supplyProvided} supply");
+                    sb.Append($"Provides {b.SupplyProvided} supply");
                     if (b.Data.isDropOff) sb.Append("    Accepts crystal");
                     sb.Append('\n');
                     if (b.Team == gm.PlayerTeam) sb.Append(b.HasRally ? "Right-click to move the rally point" : "Right-click to set a rally point");
@@ -291,8 +441,31 @@ namespace OpenSC3
                 bool supply = gm.SupplyUsed(team) + unit.supply <= gm.SupplyCap(team);
                 button.interactable = affordable && supply && !full && !gm.IsGameOver;
                 string costColor = affordable ? "#73E6FF" : "#FF8C5A";
-                label.text = $"<b>{unit.displayName}</b>\n<size=15>[{unit.hotkey}]</size>\n<color={costColor}>{unit.cost}</color>  <size=15>{unit.supply} sup</size>";
+                label.text = $"<b>{unit.displayName}</b>\n<color={costColor}>{unit.cost}</color>  <color=#9AA3AE>[{unit.hotkey}]</color>";
             }
+            // Keep the expansion button last in the grid.
+            if (supplyButton)
+            {
+                supplyButton.transform.SetAsLastSibling();
+                var d = building.Data;
+                bool affordable = gm.Crystals(team) >= d.supplyUpgradeCost;
+                supplyButton.interactable = building.CanUpgradeSupply && affordable && !gm.IsGameOver;
+                string costColor = affordable ? "#73E6FF" : "#FF8C5A";
+                supplyLabel.text = building.IsUpgradingSupply
+                    ? $"<b>Expanding</b>\n{building.UpgradeProgress01 * 100f:0}%"
+                    : building.SupplyUpgradesDone >= d.maxSupplyUpgrades
+                        ? "<b>Supply</b>\n<color=#9AA3AE>maxed</color>"
+                        : $"<b>+{d.supplyUpgradeAmount} Supply</b>\n<color={costColor}>{d.supplyUpgradeCost}</color>  <color=#9AA3AE>[Z]</color>";
+            }
+        }
+
+        void UpgradeSupply()
+        {
+            if (!shownBuilding) return;
+            var result = shownBuilding.TryUpgradeSupply();
+            SoundFX.Play(result == TrainResult.Ok ? Sfx.Command : Sfx.Error, 0.7f);
+            if (result == TrainResult.NotEnoughCrystal) ShowMessage("Not enough crystal");
+            else if (result != TrainResult.Ok) ShowMessage(shownBuilding.IsUpgradingSupply ? "Already expanding supply" : "Supply is maxed out");
         }
 
         void HandleTrainHotkeys(Building building)
@@ -300,6 +473,7 @@ namespace OpenSC3
             var kb = Keyboard.current;
             if (!building || kb == null) return;
             if (kb.backspaceKey.wasPressedThisFrame) building.CancelLast();
+            if (supplyButton && kb.zKey.wasPressedThisFrame) UpgradeSupply();
             foreach (var (_, unit, _) in trainButtons)
                 if (unit.hotkey != Key.None && kb[unit.hotkey].wasPressedThisFrame) Train(unit);
         }
@@ -308,10 +482,11 @@ namespace OpenSC3
         {
             if (!shownBuilding) return;
             var result = shownBuilding.TryQueue(unit);
+            SoundFX.Play(result == TrainResult.Ok ? Sfx.Command : Sfx.Error, 0.7f);
             switch (result)
             {
                 case TrainResult.NotEnoughCrystal: ShowMessage("Not enough crystal"); break;
-                case TrainResult.NotEnoughSupply: ShowMessage("Not enough supply"); break;
+                case TrainResult.NotEnoughSupply: ShowMessage("Not enough supply: expand it at the Command Hall (Z)"); break;
                 case TrainResult.QueueFull: ShowMessage("Training queue is full"); break;
             }
         }
@@ -348,6 +523,32 @@ namespace OpenSC3
                 GUI.DrawTexture(new Rect(r.x, r.y, r.width * k, r.height), tex);
             }
             GUI.color = Color.white;
+            DrawFloaters(cam, uiScale);
+        }
+
+        GUIStyle floaterStyle;
+
+        void DrawFloaters(Camera cam, float uiScale)
+        {
+            if (floaters.Count == 0) return;
+            floaterStyle ??= new GUIStyle(GUI.skin.label) { font = font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            floaterStyle.fontSize = Mathf.RoundToInt(22 * uiScale);
+            for (int i = floaters.Count - 1; i >= 0; i--)
+            {
+                var (pos, text, color, age) = floaters[i];
+                age += Time.unscaledDeltaTime;
+                if (age > 1.1f) { floaters.RemoveAt(i); continue; }
+                floaters[i] = (pos, text, color, age);
+                var sp = cam.WorldToScreenPoint(pos + Vector3.up * age * 1.2f);
+                if (sp.z < 0f) continue;
+                var r = new Rect(sp.x - 40, Screen.height - sp.y - 15, 80, 30);
+                var shadow = new Color(0f, 0f, 0f, 0.7f * (1.1f - age));
+                color.a = Mathf.Clamp01(1.4f - age);
+                floaterStyle.normal.textColor = shadow;
+                GUI.Label(new Rect(r.x + 2, r.y + 2, r.width, r.height), text, floaterStyle);
+                floaterStyle.normal.textColor = color;
+                GUI.Label(r, text, floaterStyle);
+            }
         }
     }
 }

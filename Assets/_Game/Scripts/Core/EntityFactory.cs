@@ -8,6 +8,7 @@ namespace OpenSC3
     /// Builds units, buildings and resource nodes from their data assets. Placeholder bodies are made
     /// from primitives until real models are assigned (UnitData.modelPrefab).
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // ringOrder is only a draw-order counter
     public static class EntityFactory
     {
         public static Unit SpawnUnit(UnitData data, int team, Vector3 position, Quaternion rotation, GameConfig cfg)
@@ -22,18 +23,19 @@ namespace OpenSC3
             visual.SetParent(go.transform, false);
             GameObject cargo = null;
 
+            float height = s.y * 2f;
+            float footprint = data.radius;
             if (data.modelPrefab)
             {
-                Object.Instantiate(data.modelPrefab, visual);
-                // Generated models have no team colour, so a disc under the feet shows the owner.
-                var disc = Part(PrimitiveType.Cylinder, go.transform, new Vector3(0f, 0.015f, 0f),
-                    new Vector3(data.radius * 2.2f, 0.005f, data.radius * 2.2f), cfg.TeamMaterial(team));
-                disc.name = "TeamDisc";
-                disc.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+                var model = Object.Instantiate(data.modelPrefab, visual);
+                model.transform.localScale *= data.modelScale;
+                var b = LocalBounds(go.transform, model);
+                height = Mathf.Max(0.5f, b.max.y);
+                footprint = Mathf.Max(data.radius, Mathf.Min(b.extents.x, b.extents.z));
                 if (data.canGather)
                 {
                     // Carried crystal floats above the model so harvesting stays readable.
-                    cargo = Part(PrimitiveType.Cube, visual, new Vector3(0f, s.y * 2f + 0.3f, -0.15f), Vector3.one * 0.28f, cfg.crystalMaterial);
+                    cargo = Part(PrimitiveType.Cube, visual, new Vector3(0f, height + 0.3f, -0.1f), Vector3.one * 0.3f, cfg.crystalMaterial);
                     cargo.transform.localRotation = Quaternion.Euler(45f, 0f, 45f);
                 }
             }
@@ -62,16 +64,18 @@ namespace OpenSC3
                 }
             }
 
-            var ring = Ring(go.transform, data.radius * 2.6f, cfg.SelectionMaterial(team));
+            float ringSize = Mathf.Max(data.radius, footprint) * 2.5f;
+            RingDecal(go.transform, ringSize * 0.92f, cfg, WithAlpha(cfg.TeamColor(team), 0.5f), "TeamRing", true);
+            var ring = RingDecal(go.transform, ringSize, cfg, cfg.SelectionColor(team), "SelectionRing", false);
 
             var col = go.AddComponent<CapsuleCollider>();
-            col.center = new Vector3(0f, s.y, 0f);
-            col.radius = Mathf.Max(data.radius, s.x * 0.5f);
-            col.height = s.y * 2f;
+            col.radius = Mathf.Max(data.radius, footprint * 0.85f);
+            col.height = Mathf.Max(height, col.radius * 2f);
+            col.center = new Vector3(0f, col.height * 0.5f, 0f);
 
             var agent = go.AddComponent<NavMeshAgent>();
             agent.radius = data.radius;
-            agent.height = s.y * 2f;
+            agent.height = height;
             agent.speed = data.moveSpeed;
             agent.acceleration = 40f;
             agent.angularSpeed = 900f;
@@ -81,7 +85,7 @@ namespace OpenSC3
             agent.avoidancePriority = data.canGather ? 60 : 50;
 
             var unit = go.AddComponent<Unit>();
-            unit.Configure(data, team, visual, ring, cargo);
+            unit.Configure(data, team, visual, ring, cargo, height);
             go.SetActive(true);
             return unit;
         }
@@ -101,11 +105,6 @@ namespace OpenSC3
             if (data.modelPrefab)
             {
                 Object.Instantiate(data.modelPrefab, visual);
-                // Generated models have no team colour, so a plate under the building shows the owner.
-                var plate = Part(PrimitiveType.Cube, go.transform, new Vector3(0f, 0.02f, 0f),
-                    new Vector3(size.x * 1.08f, 0.04f, size.z * 1.08f), teamMat);
-                plate.name = "TeamPlate";
-                plate.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             }
             else
             {
@@ -119,7 +118,9 @@ namespace OpenSC3
                 Part(PrimitiveType.Cube, visual, new Vector3(0f, size.y * 0.22f, size.z * 0.5f), new Vector3(size.x * 0.3f, size.y * 0.44f, 0.2f), teamMat);
             }
 
-            var ring = Ring(go.transform, Mathf.Max(size.x, size.z) * 1.45f, cfg.SelectionMaterial(team));
+            float ringSize = Mathf.Max(size.x, size.z) * 1.5f;
+            RingDecal(go.transform, ringSize * 0.95f, cfg, WithAlpha(cfg.TeamColor(team), 0.55f), "TeamRing", true);
+            var ring = RingDecal(go.transform, ringSize, cfg, cfg.SelectionColor(team), "SelectionRing", false);
 
             var box = go.AddComponent<BoxCollider>();
             box.center = new Vector3(0f, size.y * 0.5f, 0f);
@@ -202,6 +203,55 @@ namespace OpenSC3
             r.receiveShadows = false;
             ring.SetActive(false);
             return ring;
+        }
+
+        static int ringOrder;
+
+        /// <summary>A flat transparent ring on the ground, tinted per instance.</summary>
+        static GameObject RingDecal(Transform parent, float diameter, GameConfig cfg, Color color, string name, bool active)
+        {
+            if (!cfg.ringMaterial)
+            {
+                var fallback = Ring(parent, diameter, cfg.SelectionMaterial(color.r > color.g ? 1 : 0));
+                fallback.name = name;
+                fallback.SetActive(active);
+                return fallback;
+            }
+            var quad = Part(PrimitiveType.Quad, parent, new Vector3(0f, 0.04f + (ringOrder++ % 8) * 0.002f, 0f), new Vector3(diameter, diameter, 1f), cfg.ringMaterial);
+            quad.name = name;
+            quad.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var r = quad.GetComponent<Renderer>();
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            quad.AddComponent<RingTint>().Color = color;
+            quad.SetActive(active);
+            return quad;
+        }
+
+        static Color WithAlpha(Color c, float a) { c.a = a; return c; }
+
+        /// <summary>Bounds of a model's renderers in the space of <paramref name="root"/>.</summary>
+        static Bounds LocalBounds(Transform root, GameObject model)
+        {
+            var renderers = model.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return new Bounds(Vector3.up * 0.5f, Vector3.one);
+            bool first = true;
+            var b = new Bounds();
+            foreach (var r in renderers)
+            {
+                var mf = r.GetComponent<MeshFilter>();
+                if (!mf || !mf.sharedMesh) continue;
+                var mb = mf.sharedMesh.bounds;
+                var toRoot = root.worldToLocalMatrix * r.transform.localToWorldMatrix;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                    var p = toRoot.MultiplyPoint3x4(corner);
+                    if (first) { b = new Bounds(p, Vector3.zero); first = false; }
+                    else b.Encapsulate(p);
+                }
+            }
+            return first ? new Bounds(Vector3.up * 0.5f, Vector3.one) : b;
         }
     }
 }

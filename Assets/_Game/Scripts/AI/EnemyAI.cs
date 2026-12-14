@@ -62,6 +62,10 @@ namespace OpenSC3
                 if (node) w.CommandGather(node);
             }
 
+            // Expand supply before it blocks production.
+            if (main.CanUpgradeSupply && gm.SupplyCap(team) - gm.SupplyUsed(team) < 8 && gm.SupplyCap(team) < cfg.maxSupply)
+                main.TryUpgradeSupply();
+
             // Production.
             if (main.Queue.Count < 2 && main.Data.trainable != null)
             {
@@ -79,8 +83,14 @@ namespace OpenSC3
 
                 if (workerType && workers.Count + queuedWorkers < cfg.enemyTargetWorkers)
                     main.TryQueue(workerType);
-                else if (armyTypes.Count > 0 && main.TryQueue(armyTypes[armyPick % armyTypes.Count]) == TrainResult.Ok)
-                    armyPick++;
+                else if (armyTypes.Count > 0)
+                {
+                    // Tech up over time: cheap units early, the big walkers later on.
+                    float budget = 110f + gm.MatchTime * 0.9f;
+                    var allowed = armyTypes.FindAll(t => t.cost <= budget);
+                    if (allowed.Count == 0) allowed.Add(armyTypes[0]);
+                    if (main.TryQueue(allowed[armyPick % allowed.Count]) == TrainResult.Ok) armyPick += 1 + Random.Range(0, 2);
+                }
             }
 
             // Defence: answer anything hostile near home.

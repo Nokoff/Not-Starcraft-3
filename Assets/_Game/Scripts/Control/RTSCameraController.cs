@@ -25,7 +25,10 @@ namespace OpenSC3
         [SerializeField] float zoomSmoothing = 12f;
 
         [Header("Angle")]
-        [SerializeField, Range(30f, 89f)] float pitch = 56f;
+        [Tooltip("Pitch when fully zoomed in; the camera tilts up to farPitch as it zooms out.")]
+        [SerializeField, Range(30f, 89f)] float pitch = 48f;
+        [SerializeField, Range(30f, 89f)] float farPitch = 62f;
+        [SerializeField] float panSmoothing = 14f;
         [SerializeField] float yaw;
 
         [Header("Bounds (world XZ)")]
@@ -33,6 +36,7 @@ namespace OpenSC3
         [SerializeField] Vector2 boundsMax = new(62f, 62f);
 
         float distance, targetDistance;
+        Vector3 panVelocity;
 
         public Camera Camera => cam;
 
@@ -85,7 +89,9 @@ namespace OpenSC3
 
             input = Vector2.ClampMagnitude(input, 1f);
             float speed = panSpeed * Mathf.Lerp(0.6f, 1.6f, Mathf.InverseLerp(minDistance, maxDistance, distance));
-            transform.position += (right * input.x + forward * input.y) * (speed * dt);
+            var wanted = (right * input.x + forward * input.y) * speed;
+            panVelocity = Vector3.Lerp(panVelocity, wanted, 1f - Mathf.Exp(-panSmoothing * dt));
+            transform.position += panVelocity * dt;
 
             distance = Mathf.Lerp(distance, targetDistance, 1f - Mathf.Exp(-zoomSmoothing * dt));
             ClampPivot();
@@ -94,6 +100,7 @@ namespace OpenSC3
 
         public void FocusOn(Vector3 worldPoint)
         {
+            panVelocity = Vector3.zero;
             transform.position = new Vector3(worldPoint.x, 0f, worldPoint.z);
             ClampPivot();
             Apply();
@@ -111,7 +118,8 @@ namespace OpenSC3
         void Apply()
         {
             if (!cam) return;
-            var rot = Quaternion.Euler(pitch, yaw, 0f);
+            float p = Mathf.Lerp(pitch, farPitch, Mathf.InverseLerp(minDistance, maxDistance, distance));
+            var rot = Quaternion.Euler(p, yaw, 0f);
             cam.transform.SetPositionAndRotation(transform.position - rot * Vector3.forward * distance, rot);
         }
     }

@@ -13,6 +13,7 @@ namespace OpenSC3.EditorTools
     /// Builds the prototype skirmish map from code: data assets, materials and the scene.
     /// Existing data assets and materials are reused, so tuning done in the Inspector is kept.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // editor-only cache of generated noise waves
     public static class PrototypeSceneBuilder
     {
         const string Root = "Assets/_Game";
@@ -38,6 +39,15 @@ namespace OpenSC3.EditorTools
             var sel0 = Unlit("Selection_Friendly", Hex("#5BEA6A"));
             var sel1 = Unlit("Selection_Hostile", Hex("#FF5A4A"));
             var tracer = Unlit("Tracer", Color.white);
+            var ringTex = GeneratedTexture("Ring", 256, RingPixel, TextureWrapMode.Clamp);
+            var dotTex = GeneratedTexture("SoftDot", 64, DotPixel, TextureWrapMode.Clamp);
+            var groundTex = GeneratedTexture("GroundNoise", 512, GroundPixel, TextureWrapMode.Repeat, true);
+            var ring = TransparentUnlit("Ring", ringTex, "Universal Render Pipeline/Unlit");
+            var particles = TransparentUnlit("Particles", dotTex, "Universal Render Pipeline/Particles/Unlit");
+            ground.SetTexture("_BaseMap", groundTex);
+            ground.SetTextureScale("_BaseMap", new Vector2(7f, 7f));
+            ground.SetColor("_BaseColor", Color.white);
+            EditorUtility.SetDirty(ground);
 
             // ---------- Data ----------
             var worker = LoadOrCreate<UnitData>(DataDir + "/Unit_Worker.asset", d =>
@@ -86,6 +96,8 @@ namespace OpenSC3.EditorTools
             config.accentMaterial = accent;
             config.crystalMaterial = crystal;
             config.tracerMaterial = tracer;
+            config.ringMaterial = ring;
+            config.particleMaterial = particles;
             EditorUtility.SetDirty(config);
             AssetDatabase.SaveAssets();
 
@@ -135,6 +147,9 @@ namespace OpenSC3.EditorTools
                 wall.transform.position = Quaternion.Euler(0f, a, 0f) * new Vector3(0f, 2f, half + 3f);
             }
 
+            var rockMeshes = new Mesh[4];
+            for (int i = 0; i < rockMeshes.Length; i++) rockMeshes[i] = RockMesh(i);
+
             // Rock clusters break up the middle of the map (mirrored so both sides are equal).
             var rng = new System.Random(1337);
             float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
@@ -152,7 +167,7 @@ namespace OpenSC3.EditorTools
                     {
                         var size = new Vector3(R(2f, 4.5f), R(1.4f, 3.2f), R(2f, 4.5f));
                         var pos = p + new Vector3(R(-2f, 2f), size.y * 0.5f, R(-2f, 2f));
-                        var b = Block(map.transform, "Rock", rock, pos, size);
+                        var b = Rock(map.transform, rock, pos, size, rockMeshes[rng.Next(rockMeshes.Length)]);
                         b.transform.rotation = Quaternion.Euler(R(-6f, 6f), R(0f, 90f), R(-6f, 6f));
                     }
                 }
@@ -237,6 +252,85 @@ namespace OpenSC3.EditorTools
             return go;
         }
 
+        static GameObject Rock(Transform parent, Material mat, Vector3 pos, Vector3 size, Mesh mesh)
+        {
+            var go = new GameObject("Rock", typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(parent);
+            // The mesh sits on y = 0, so place it on the ground and let it be a little taller than the box was.
+            go.transform.position = new Vector3(pos.x, -0.15f, pos.z);
+            go.transform.localScale = new Vector3(size.x, size.y * 1.15f, size.z);
+            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            var mod = go.AddComponent<NavMeshModifier>();
+            mod.overrideArea = true;
+            mod.area = 1; // Not Walkable
+            return go;
+        }
+
+        /// <summary>A faceted boulder: a subdivided octahedron pushed in and out by noise, flat-shaded.</summary>
+        static Mesh RockMesh(int seed)
+        {
+            string dir = Root + "/Art/Environment/Rocks";
+            EnsureFolder(Root + "/Art");
+            EnsureFolder(Root + "/Art/Environment");
+            EnsureFolder(dir);
+            string path = $"{dir}/Rock_{seed}.asset";
+            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (existing) return existing;
+
+            var rng = new System.Random(100 + seed);
+            float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+            var waves = new (Vector3 dir, float freq, float phase, float amp)[7];
+            for (int i = 0; i < waves.Length; i++)
+                waves[i] = (new Vector3(R(-1, 1), R(-1, 1), R(-1, 1)).normalized, R(1.5f, 4.5f), R(0, 6.3f), R(0.05f, 0.14f));
+
+            // Start from an octahedron and subdivide three times.
+            var tris = new List<(Vector3 a, Vector3 b, Vector3 c)>();
+            Vector3[] o = { Vector3.up, Vector3.down, Vector3.left, Vector3.right, Vector3.forward, Vector3.back };
+            int[,] faces = { { 0, 4, 3 }, { 0, 3, 5 }, { 0, 5, 2 }, { 0, 2, 4 }, { 1, 3, 4 }, { 1, 5, 3 }, { 1, 2, 5 }, { 1, 4, 2 } };
+            for (int f = 0; f < 8; f++) tris.Add((o[faces[f, 0]], o[faces[f, 1]], o[faces[f, 2]]));
+            for (int level = 0; level < 3; level++)
+            {
+                var next = new List<(Vector3, Vector3, Vector3)>();
+                foreach (var (a, b, c) in tris)
+                {
+                    Vector3 ab = (a + b).normalized, bc = (b + c).normalized, ca = (c + a).normalized;
+                    next.Add((a, ab, ca)); next.Add((ab, b, bc)); next.Add((ca, bc, c)); next.Add((ab, bc, ca));
+                }
+                tris = next;
+            }
+
+            Vector3 Shape(Vector3 d)
+            {
+                float r = 1f;
+                foreach (var w in waves) r += Mathf.Sin(Vector3.Dot(d, w.dir) * w.freq * Mathf.PI + w.phase) * w.amp;
+                var p = d * (0.5f * r);
+                // Flatten the underside and lift it so the rock sits on y = 0, wider at the base.
+                p.y = Mathf.Max(p.y, -0.12f) + 0.12f;
+                if (p.y < 0.3f) { p.x *= 1.08f; p.z *= 1.08f; }
+                return p;
+            }
+
+            var verts = new List<Vector3>();
+            var idx = new List<int>();
+            foreach (var (a, b, c) in tris)
+            {
+                // Octahedron faces above are ordered so (a, b, c) faces outward in Unity.
+                verts.Add(Shape(a)); verts.Add(Shape(b)); verts.Add(Shape(c));
+                idx.Add(verts.Count - 3); idx.Add(verts.Count - 2); idx.Add(verts.Count - 1);
+            }
+            var mesh = new Mesh { name = $"Rock_{seed}" };
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(idx, 0);
+            mesh.RecalculateNormals(); // unshared vertices give a faceted, flat-shaded look
+            mesh.RecalculateBounds();
+            var uv = new Vector2[verts.Count];
+            for (int i = 0; i < uv.Length; i++) uv[i] = new Vector2(verts[i].x + verts[i].y * 0.5f, verts[i].z + verts[i].y * 0.5f);
+            mesh.uv = uv;
+            AssetDatabase.CreateAsset(mesh, path);
+            return mesh;
+        }
+
         // ---------- Asset helpers ----------
 
         static T LoadOrCreate<T>(string path, System.Action<T> init) where T : ScriptableObject
@@ -263,6 +357,119 @@ namespace OpenSC3.EditorTools
                 mat.SetColor("_EmissionColor", emission.Value);
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
             }
+            AssetDatabase.CreateAsset(mat, path);
+            return mat;
+        }
+
+        // ---------- Generated textures ----------
+
+        // GLSL-style smoothstep: 0 below edge0, 1 above edge1 (works with edge0 > edge1 too).
+        static float Smooth(float edge0, float edge1, float x)
+        {
+            float t = Mathf.Clamp01((x - edge0) / (edge1 - edge0));
+            return t * t * (3f - 2f * t);
+        }
+
+        static Color RingPixel(float u, float v)
+        {
+            float r = Vector2.Distance(new Vector2(u, v), new Vector2(0.5f, 0.5f)) * 2f;
+            float outer = Smooth(1f, 0.93f, r);
+            float inner = Smooth(0.74f, 0.84f, r);
+            float glow = Smooth(0.84f, 0.5f, r) * 0.18f;
+            return new Color(1f, 1f, 1f, Mathf.Clamp01(outer * inner + glow * outer));
+        }
+
+        static Color DotPixel(float u, float v)
+        {
+            float r = Vector2.Distance(new Vector2(u, v), new Vector2(0.5f, 0.5f)) * 2f;
+            float a = Mathf.Clamp01(1f - r);
+            return new Color(1f, 1f, 1f, a * a);
+        }
+
+        // Tileable dry-grass and dirt mottling, in the ground's olive palette.
+        static (Vector2 freq, float phase, float amp)[] groundWaves;
+
+        // Tileable dry-grass and dirt mottling, in the ground's olive palette. Built from waves with
+        // whole-number frequencies, so the texture repeats without seams.
+        static Color GroundPixel(float u, float v)
+        {
+            if (groundWaves == null)
+            {
+                var rng = new System.Random(42);
+                groundWaves = new (Vector2, float, float)[28];
+                for (int i = 0; i < groundWaves.Length; i++)
+                {
+                    int band = 1 + i / 7;
+                    var f = new Vector2(rng.Next(-3 * band, 3 * band + 1), rng.Next(-3 * band, 3 * band + 1));
+                    if (f == Vector2.zero) f = new Vector2(band, 0);
+                    groundWaves[i] = (f, (float)rng.NextDouble() * Mathf.PI * 2f, 1f / band);
+                }
+            }
+            float n = 0f, total = 0f;
+            foreach (var (f, phase, amp) in groundWaves)
+            {
+                n += Mathf.Sin(2f * Mathf.PI * (f.x * u + f.y * v) + phase) * amp;
+                total += amp;
+            }
+            n = 0.5f + 0.5f * n / (total * 0.45f);
+            float speck = Mathf.Sin(u * 2f * Mathf.PI * 97f) * Mathf.Sin(v * 2f * Mathf.PI * 89f);
+
+            var grass = Hex("#5E6B42");
+            var dry = Hex("#7A7550");
+            var dirt = Hex("#4E4636");
+            var c = Color.Lerp(grass, dry, Smooth(0.55f, 0.85f, n));
+            c = Color.Lerp(c, dirt, Smooth(0.35f, 0.1f, n) * 0.6f);
+            c *= 1f + speck * 0.04f;
+            c.a = 1f;
+            return c;
+        }
+
+        static Texture2D GeneratedTexture(string name, int size, System.Func<float, float, Color> pixel, TextureWrapMode wrap, bool srgbColor = false)
+        {
+            var path = $"{MatDir}/{name}.png";
+            if (!System.IO.File.Exists(path))
+            {
+                var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                var px = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                    for (int x = 0; x < size; x++)
+                        px[y * size + x] = pixel((x + 0.5f) / size, (y + 0.5f) / size);
+                tex.SetPixels(px);
+                tex.Apply();
+                System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path);
+                var ti = (TextureImporter)AssetImporter.GetAtPath(path);
+                ti.wrapMode = wrap;
+                ti.sRGBTexture = srgbColor;
+                ti.alphaIsTransparency = !srgbColor;
+                ti.mipmapEnabled = true;
+                ti.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static Material TransparentUnlit(string name, Texture2D tex, string shader)
+        {
+            var path = $"{MatDir}/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat)
+            {
+                mat.SetTexture("_BaseMap", tex);
+                EditorUtility.SetDirty(mat);
+                return mat;
+            }
+            mat = new Material(Shader.Find(shader)) { name = name };
+            mat.SetTexture("_BaseMap", tex);
+            mat.SetColor("_BaseColor", Color.white);
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 0f);
+            mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetFloat("_ZWrite", 0f);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             AssetDatabase.CreateAsset(mat, path);
             return mat;
         }

@@ -8,3 +8,6 @@ Original RTS inspired by Warcraft 3 / StarCraft 2 gameplay. Keep all names, art,
 - Data-driven: `UnitData`, `BuildingData`, `GameConfig` ScriptableObjects. `EntityFactory` builds placeholder bodies from primitives unless `UnitData.modelPrefab` is set.
 - NavMesh is baked at runtime from the `Map` object's children (`GameManager.Awake`); buildings and crystals carve with `NavMeshObstacle`.
 - Teams: 0 = player, 1 = enemy (`EnemyAI`).
+- Feedback systems: `Effects` (one shared particle system + tracers), `SoundFX` (placeholder sounds synthesised in code, no audio files), `RingTint` (per-instance colour for the shared `Ring` decal material used for team, selection, hover and rally rings).
+- The builder also generates `Materials/Ring.png`, `SoftDot.png`, `GroundNoise.png` and `Art/Environment/Rocks/*.asset`; delete them to regenerate.
+- Stop Play mode before recompiling or rebuilding the scene: a domain reload during Play leaves `GameManager.Instance` null and `editor.playmode start` is then a no-op.

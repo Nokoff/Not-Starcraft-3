@@ -28,6 +28,14 @@ namespace OpenSC3
         public float MatchTime { get; private set; }
 
         public event Action<int> GameEnded;
+        /// <summary>(team, amount, where) each time a worker drops off crystal.</summary>
+        public event Action<int, int, Vector3> CrystalsDeposited;
+        /// <summary>Raised when the player's things come under attack (at most every few seconds).</summary>
+        public event Action<Vector3> PlayerAttacked;
+
+        const float AlertCooldown = 12f;
+        float lastAlertTime = -100f;
+        public Vector3? LastAlertPosition { get; private set; }
 
         void Awake()
         {
@@ -94,6 +102,26 @@ namespace OpenSC3
             if (team >= 0 && team < crystals.Length) crystals[team] += amount;
         }
 
+        public void DepositCrystals(int team, int amount, Vector3 where)
+        {
+            AddCrystals(team, amount);
+            CrystalsDeposited?.Invoke(team, amount, where);
+        }
+
+        public void ReportDamage(Entity victim)
+        {
+            if (IsGameOver || victim.Team != playerTeam) return;
+            if (Time.time - lastAlertTime < AlertCooldown)
+            {
+                // Keep pointing at the latest fight while it lasts.
+                if (Time.time - lastAlertTime < 3f) LastAlertPosition = victim.transform.position;
+                return;
+            }
+            lastAlertTime = Time.time;
+            LastAlertPosition = victim.transform.position;
+            PlayerAttacked?.Invoke(victim.transform.position);
+        }
+
         public bool TrySpend(int team, int amount)
         {
             if (Crystals(team) < amount) return false;
@@ -117,7 +145,7 @@ namespace OpenSC3
         {
             int cap = 0;
             foreach (var e in Entity.All)
-                if (e.Team == team && e is Building b) cap += b.Data.supplyProvided;
+                if (e.Team == team && e is Building b) cap += b.SupplyProvided;
             return Mathf.Min(cap, config.maxSupply);
         }
 
@@ -140,6 +168,7 @@ namespace OpenSC3
 
             IsGameOver = true;
             Winner = destroyed.Team == playerTeam ? OtherTeam(playerTeam) : playerTeam;
+            SoundFX.Play(Winner == playerTeam ? Sfx.Ready : Sfx.Alert);
             GameEnded?.Invoke(Winner);
         }
 
