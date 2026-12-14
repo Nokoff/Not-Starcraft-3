@@ -39,6 +39,8 @@ namespace OpenSC3
         public bool canGather;
         public int carryAmount = 5;
         public float gatherTime = 2f;
+        [Tooltip("Buildings this unit can construct.")]
+        public BuildingData[] buildable;
 
         [Header("Visuals")]
         public UnitVisual visual;

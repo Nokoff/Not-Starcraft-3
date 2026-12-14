@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::OpenSC3.UnitData
   displayName: Atlas Walker
   description: Armoured four-legged gun platform. Long-range cannons.
-  hotkey: 32
+  hotkey: 31
   cost: 200
   supply: 4
   trainTime: 26
@@ -30,6 +30,7 @@ MonoBehaviour:
   canGather: 0
   carryAmount: 5
   gatherTime: 2
+  buildable: []
   visual: 2
   bodyScale: {x: 1.6, y: 1.1, z: 1.6}
   modelPrefab: {fileID: 382078030554140018, guid: 84ab1914a8fa14c409ec2e4142c20ee2, type: 3}

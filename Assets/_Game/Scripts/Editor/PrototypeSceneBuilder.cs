@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Unity.AI.Navigation;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -85,6 +86,52 @@ namespace OpenSC3.EditorTools
                 d.supplyProvided = 30; d.isDropOff = true; d.maxQueue = 5;
                 d.trainable = new[] { worker, trooper, ranger };
             });
+            // ---------- Construction ----------
+            var atlas = AssetDatabase.LoadAssetAtPath<UnitData>(DataDir + "/Unit_AtlasWalker.asset");
+            var wyrm = AssetDatabase.LoadAssetAtPath<UnitData>(DataDir + "/Unit_SiegeWyrm.asset");
+            var strider = AssetDatabase.LoadAssetAtPath<UnitData>(DataDir + "/Unit_SanctumStrider.asset");
+            var depot = LoadOrCreate<BuildingData>(DataDir + "/Building_SupplyDepot.asset", d =>
+            {
+                d.displayName = "Supply Depot"; d.description = "Raises the supply cap by 10.";
+                d.visual = BuildingVisual.Depot;
+                d.maxHealth = 400f; d.armor = 1; d.sightRange = 6f; d.size = new Vector3(4f, 2f, 4f);
+                d.supplyProvided = 10; d.cost = 100; d.buildTime = 20f; d.buildHotkey = Key.D;
+            });
+            var barracks = LoadOrCreate<BuildingData>(DataDir + "/Building_Barracks.asset", d =>
+            {
+                d.displayName = "Barracks"; d.description = "Trains Troopers and Rangers.";
+                d.visual = BuildingVisual.Barracks;
+                d.maxHealth = 1000f; d.armor = 1; d.sightRange = 8f; d.size = new Vector3(6f, 3.4f, 5f);
+                d.cost = 150; d.buildTime = 30f; d.buildHotkey = Key.B; d.maxQueue = 5;
+            });
+            var foundry = LoadOrCreate<BuildingData>(DataDir + "/Building_Foundry.asset", d =>
+            {
+                d.displayName = "Foundry"; d.description = "Builds heavy units. Requires a Barracks.";
+                d.visual = BuildingVisual.Foundry;
+                d.maxHealth = 1300f; d.armor = 2; d.sightRange = 8f; d.size = new Vector3(7f, 4f, 7f);
+                d.cost = 200; d.buildTime = 40f; d.buildHotkey = Key.F; d.maxQueue = 5;
+            });
+            // Wiring is re-applied on every build so the tech tree stays consistent.
+            barracks.requires = null;
+            depot.supplyProvided = 10;
+            barracks.supplyProvided = 0; foundry.supplyProvided = 0;
+            depot.maxSupplyUpgrades = barracks.maxSupplyUpgrades = foundry.maxSupplyUpgrades = 0;
+            depot.isDropOff = barracks.isDropOff = foundry.isDropOff = false;
+            barracks.trainable = new[] { trooper, ranger };
+            foundry.requires = barracks;
+            foundry.trainable = new[] { atlas, wyrm, strider }.Where(u => u).ToArray();
+            hall.trainable = new[] { worker };
+            hall.supplyProvided = 20; hall.maxSupplyUpgrades = 0; hall.visual = BuildingVisual.Hall;
+            worker.buildable = new[] { depot, barracks, foundry };
+            worker.hotkey = Key.Q; trooper.hotkey = Key.Q; ranger.hotkey = Key.W;
+            if (atlas) atlas.hotkey = Key.Q;
+            if (wyrm) wyrm.hotkey = Key.W;
+            if (strider) strider.hotkey = Key.E;
+            foreach (var o in new Object[] { depot, barracks, foundry, hall, worker, trooper, ranger, atlas, wyrm, strider })
+                if (o) EditorUtility.SetDirty(o);
+
+            var ghost = TransparentUnlit("Ghost", null, "Universal Render Pipeline/Unlit");
+
             var config = LoadOrCreate<GameConfig>(DataDir + "/GameConfig.asset", c =>
             {
                 c.startingCrystals = 100;
@@ -97,6 +144,7 @@ namespace OpenSC3.EditorTools
             config.crystalMaterial = crystal;
             config.tracerMaterial = tracer;
             config.ringMaterial = ring;
+            config.ghostMaterial = ghost;
             config.particleMaterial = particles;
             EditorUtility.SetDirty(config);
             AssetDatabase.SaveAssets();

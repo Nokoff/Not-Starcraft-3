@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::OpenSC3.UnitData
   displayName: Ranger
   description: Fragile, hits from range.
-  hotkey: 19
+  hotkey: 37
   cost: 100
   supply: 2
   trainTime: 16
@@ -30,6 +30,7 @@ MonoBehaviour:
   canGather: 0
   carryAmount: 5
   gatherTime: 2
+  buildable: []
   visual: 2
   bodyScale: {x: 0.66, y: 0.68, z: 0.66}
   modelPrefab: {fileID: 5399506821513783265, guid: dabc9b446c00cb441a8b6bde66b16e9b, type: 3}

@@ -9,6 +9,12 @@ namespace OpenSC3
     public class Building : Entity
     {
         [SerializeField] BuildingData data;
+        [SerializeField] bool constructed = true;
+
+        const float StartHealthFraction = 0.1f;
+        float buildProgress; // seconds of work done
+        float buildPuffTimer;
+        Vector3 visualScale = Vector3.one;
 
         readonly List<UnitData> queue = new();
         int supplyUpgrades;
@@ -18,6 +24,8 @@ namespace OpenSC3
         bool hasRally;
 
         public BuildingData Data => data;
+        public bool IsConstructed => constructed;
+        public float BuildProgress01 => constructed ? 1f : Mathf.Clamp01(buildProgress / Mathf.Max(0.1f, data.buildTime));
         public IReadOnlyList<UnitData> Queue => queue;
         public float Progress01 => queue.Count > 0 ? Mathf.Clamp01(progress / queue[0].trainTime) : 0f;
         public bool HasRally => hasRally;
@@ -39,15 +47,70 @@ namespace OpenSC3
         {
             base.Awake();
             Radius = Mathf.Max(data.size.x, data.size.z) * 0.5f;
+            if (VisualRoot) visualScale = VisualRoot.localScale;
         }
 
-        public bool CanTrain(UnitData unit) => unit && data.trainable != null && System.Array.IndexOf(data.trainable, unit) >= 0;
+        // ---------- Construction ----------
 
-        /// <summary>Supply this building gives, including finished expansions.</summary>
-        public int SupplyProvided => data.supplyProvided + supplyUpgrades * data.supplyUpgradeAmount;
+        /// <summary>Turn a freshly created building into a foundation that workers must finish.</summary>
+        public void BeginConstruction()
+        {
+            constructed = false;
+            buildProgress = 0f;
+            SetHealth(MaxHealth * StartHealthFraction);
+            UpdateConstructionVisual();
+        }
+
+        /// <summary>A worker adds <paramref name="seconds"/> of work. Returns true when this finishes it.</summary>
+        public bool AddConstructionWork(float seconds, Vector3 workerPosition)
+        {
+            if (constructed || !IsAlive) return false;
+            buildProgress += seconds;
+            // Health rises with progress, keeping any damage taken.
+            Heal(MaxHealth * (1f - StartHealthFraction) * seconds / Mathf.Max(0.1f, data.buildTime));
+
+            buildPuffTimer -= seconds;
+            if (buildPuffTimer <= 0f)
+            {
+                buildPuffTimer = 0.35f;
+                var p = ClosestPoint(workerPosition) + Vector3.up * Random.Range(0.3f, data.size.y * BuildProgress01 + 0.3f);
+                Effects.Burst(p, new Color(1f, 0.85f, 0.45f), 3, 2.5f, 0.08f, 0.3f);
+                SoundFX.PlayAt(Sfx.Melee, p, 0.25f);
+            }
+
+            UpdateConstructionVisual();
+            if (buildProgress < data.buildTime) return false;
+
+            constructed = true;
+            UpdateConstructionVisual();
+            Effects.Burst(transform.position + Vector3.up * data.size.y * 0.5f, new Color(0.6f, 0.9f, 1f), 24, 4f, 0.2f, 0.7f);
+            if (Team == GameManager.Instance.PlayerTeam) SoundFX.Play(Sfx.Ready, 0.8f);
+            return true;
+        }
+
+        /// <summary>Cancel an unfinished building and refund most of its cost.</summary>
+        public void CancelConstruction()
+        {
+            if (constructed || !IsAlive) return;
+            GameManager.Instance.AddCrystals(Team, Mathf.RoundToInt(data.cost * 0.75f));
+            Die();
+        }
+
+        void UpdateConstructionVisual()
+        {
+            if (!VisualRoot) return;
+            // Rises out of the ground as it is built.
+            float k = constructed ? 1f : Mathf.Lerp(0.15f, 1f, BuildProgress01);
+            VisualRoot.localScale = new Vector3(visualScale.x, visualScale.y * k, visualScale.z);
+        }
+
+        public bool CanTrain(UnitData unit) => constructed && unit && data.trainable != null && System.Array.IndexOf(data.trainable, unit) >= 0;
+
+        /// <summary>Supply this building gives, including finished expansions. Foundations give none.</summary>
+        public int SupplyProvided => constructed ? data.supplyProvided + supplyUpgrades * data.supplyUpgradeAmount : 0;
         public bool IsUpgradingSupply => upgradeProgress >= 0f;
         public float UpgradeProgress01 => IsUpgradingSupply ? Mathf.Clamp01(upgradeProgress / data.supplyUpgradeTime) : 0f;
-        public bool CanUpgradeSupply => data.maxSupplyUpgrades > 0 && supplyUpgrades < data.maxSupplyUpgrades && !IsUpgradingSupply;
+        public bool CanUpgradeSupply => constructed && data.maxSupplyUpgrades > 0 && supplyUpgrades < data.maxSupplyUpgrades && !IsUpgradingSupply;
         public int SupplyUpgradesDone => supplyUpgrades;
 
         public TrainResult TryUpgradeSupply()
@@ -93,7 +156,7 @@ namespace OpenSC3
 
         void Update()
         {
-            if (!IsAlive) return;
+            if (!IsAlive || !constructed) return;
             if (GameManager.Instance && GameManager.Instance.IsGameOver) return;
             if (IsUpgradingSupply)
             {
@@ -149,8 +212,20 @@ namespace OpenSC3
 
         protected override void OnDied()
         {
+            // Refund anything still queued, so a lost building doesn't also eat the crystal.
+            if (GameManager.Instance)
+                foreach (var u in queue) GameManager.Instance.AddCrystals(Team, u.cost);
             queue.Clear();
             if (GameManager.Instance) GameManager.Instance.NotifyBuildingDestroyed(this);
+        }
+
+        /// <summary>True when the team owns a finished building of this type.</summary>
+        public static bool HasCompleted(int team, BuildingData type)
+        {
+            if (!type) return true;
+            foreach (var e in All)
+                if (e is Building b && b.Team == team && b.IsAlive && b.constructed && b.data == type) return true;
+            return false;
         }
 
         public static Building FindNearestDropOff(int team, Vector3 point)
@@ -159,7 +234,7 @@ namespace OpenSC3
             float bestDist = float.MaxValue;
             foreach (var e in All)
             {
-                if (e is not Building b || b.Team != team || !b.IsAlive || !b.data.isDropOff) continue;
+                if (e is not Building b || b.Team != team || !b.IsAlive || !b.data.isDropOff || !b.constructed) continue;
                 float d = b.EdgeDistance(point);
                 if (d < bestDist) { bestDist = d; best = b; }
             }

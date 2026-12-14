@@ -108,6 +108,14 @@ namespace OpenSC3
             UpdateHover(mp, overUI);
             bool shift = kb.shiftKey.isPressed;
 
+            if (Placing)
+            {
+                UpdatePlacement(mp, overUI);
+                if (mouse.leftButton.wasPressedThisFrame && !overUI) ConfirmPlacement(shift);
+                if (mouse.rightButton.wasPressedThisFrame) CancelPlacement();
+                return;
+            }
+
             if (mouse.leftButton.wasPressedThisFrame && !overUI)
             {
                 if (AttackMode)
@@ -136,11 +144,95 @@ namespace OpenSC3
             }
         }
 
+        // ---------- Building placement ----------
+
+        BuildingData placing;
+        Transform ghost;
+        RingTint ghostTint;
+        Vector3 ghostPos;
+        PlaceResult ghostResult;
+
+        public bool Placing => placing;
+        public BuildingData PlacingType => placing;
+
+        /// <summary>Start placing a building with the selected workers. Returns why not, if it can't start.</summary>
+        public PlaceResult BeginPlacement(BuildingData type)
+        {
+            if (!type) return PlaceResult.Blocked;
+            var afford = Construction.CanAfford(type, PlayerTeam);
+            if (afford != PlaceResult.Ok) return afford;
+            AttackMode = false;
+            placing = type;
+            if (!ghost)
+            {
+                var cfg = GameManager.Instance.Config;
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                GameUtil.RemoveCollider(go);
+                go.name = "Placement Ghost";
+                var r = go.GetComponent<Renderer>();
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (cfg.ghostMaterial) r.sharedMaterial = cfg.ghostMaterial;
+                ghostTint = go.AddComponent<RingTint>();
+                ghost = go.transform;
+            }
+            ghost.localScale = type.size;
+            ghost.gameObject.SetActive(true);
+            return PlaceResult.Ok;
+        }
+
+        public void CancelPlacement()
+        {
+            placing = null;
+            if (ghost) ghost.gameObject.SetActive(false);
+        }
+
+        void UpdatePlacement(Vector2 mp, bool overUI)
+        {
+            if (!Raycast(mp, out _, out _, out var ground)) return;
+            ghostPos = Construction.Snap(ground);
+            // Even-sized footprints sit on whole metres, odd ones on half metres, so edges line up.
+            if (Mathf.RoundToInt(placing.size.x) % 2 == 1) ghostPos.x += 0.5f;
+            if (Mathf.RoundToInt(placing.size.z) % 2 == 1) ghostPos.z += 0.5f;
+            ghostResult = overUI ? PlaceResult.Blocked : Construction.CheckSite(placing, ghostPos, Quaternion.identity, PlayerTeam);
+            ghost.position = ghostPos + Vector3.up * (placing.size.y * 0.5f);
+            ghostTint.Color = ghostResult == PlaceResult.Ok ? new Color(0.4f, 1f, 0.5f, 0.35f) : new Color(1f, 0.3f, 0.25f, 0.4f);
+        }
+
+        void ConfirmPlacement(bool keepPlacing)
+        {
+            Unit builder = null;
+            float best = float.MaxValue;
+            foreach (var u in OwnUnits())
+            {
+                if (!u.IsWorker) continue;
+                float d = GameUtil.FlatDistance(u.transform.position, ghostPos);
+                // Prefer a worker that isn't already building something.
+                if (u.Order == UnitOrder.Build) d += 1000f;
+                if (d < best) { best = d; builder = u; }
+            }
+            if (!builder) { CancelPlacement(); return; }
+
+            var b = Construction.PlaceFoundation(placing, PlayerTeam, ghostPos, Quaternion.identity, builder, out var result);
+            if (!b)
+            {
+                SoundFX.Play(Sfx.Error, 0.7f);
+                PlacementFailed?.Invoke(result);
+                if (result != PlaceResult.Blocked && result != PlaceResult.OutOfBounds) CancelPlacement();
+                return;
+            }
+            SoundFX.Play(Sfx.Command, 0.8f);
+            if (!keepPlacing || Construction.CanAfford(placing, PlayerTeam) != PlaceResult.Ok) CancelPlacement();
+        }
+
+        /// <summary>Raised when a placement click fails, so the HUD can say why.</summary>
+        public event System.Action<PlaceResult> PlacementFailed;
+
         // ---------- Keys ----------
 
         void HandleKeys(Keyboard kb)
         {
-            if (kb.escapeKey.wasPressedThisFrame) AttackMode = false;
+            if (kb.escapeKey.wasPressedThisFrame) { AttackMode = false; CancelPlacement(); }
+            if (Placing) return;
             if (kb.aKey.wasPressedThisFrame && HasOwnUnits(true)) AttackMode = true;
             if (kb.sKey.wasPressedThisFrame)
                 foreach (var u in OwnUnits()) u.CommandStop();
@@ -308,6 +400,18 @@ namespace OpenSC3
                 MoveInFormation(others, node.transform.position, false);
                 foreach (var b in buildings) b.SetRally(node.transform.position);
                 ShowMarker(node.transform.position, false, 2.6f);
+                return;
+            }
+
+            if (entity is Building site && site.Team == PlayerTeam && !site.IsConstructed)
+            {
+                // Right-clicking a foundation sends workers to help build it.
+                var others = new List<Unit>();
+                foreach (var u in units)
+                    if (u.IsWorker) u.CommandBuild(site);
+                    else others.Add(u);
+                MoveInFormation(others, ground, false);
+                ShowMarker(site.transform.position, false, site.Radius * 2.2f);
                 return;
             }
 

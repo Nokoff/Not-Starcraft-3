@@ -3,7 +3,7 @@ using UnityEngine.AI;
 
 namespace OpenSC3
 {
-    public enum UnitOrder { Idle, Move, AttackMove, Attack, Gather }
+    public enum UnitOrder { Idle, Move, AttackMove, Attack, Gather, Build }
 
     /// <summary>A mobile unit: moves on the NavMesh, fights, and (for workers) gathers crystal.</summary>
     [RequireComponent(typeof(NavMeshAgent))]
@@ -34,6 +34,8 @@ namespace OpenSC3
         int carried;
         GatherPhase phase;
         float harvestTimer;
+        Building buildSite;
+        ResourceNode resumeNode;
         float walkPhase;
         float idleSeed;
 
@@ -118,6 +120,17 @@ namespace OpenSC3
             repathTimer = 0f;
         }
 
+        /// <summary>Walk to an unfinished building and work on it; go back to mining afterwards.</summary>
+        public void CommandBuild(Building site)
+        {
+            if (!site || site.IsConstructed || site.Team != Team || !data.canGather) return;
+            resumeNode = order == UnitOrder.Gather ? node : null;
+            order = UnitOrder.Build;
+            buildSite = site;
+            target = null;
+            repathTimer = 0f;
+        }
+
         public void CommandReturnCargo(Building building)
         {
             if (!IsWorker || carried <= 0) { CommandMove(building.ClosestPoint(transform.position)); return; }
@@ -170,6 +183,10 @@ namespace OpenSC3
 
                 case UnitOrder.Gather:
                     UpdateGather(dt);
+                    break;
+
+                case UnitOrder.Build:
+                    UpdateBuild(dt);
                     break;
             }
 
@@ -269,6 +286,35 @@ namespace OpenSC3
                 targetFromScan = true;
                 repathTimer = 0f;
             }
+        }
+
+        public Building BuildSite => order == UnitOrder.Build ? buildSite : null;
+        bool IsBuilding => order == UnitOrder.Build && buildSite && buildSite.EdgeDistance(transform.position) - Radius <= InteractReach;
+
+        void UpdateBuild(float dt)
+        {
+            if (!buildSite || !buildSite.IsAlive || buildSite.IsConstructed)
+            {
+                FinishBuilding();
+                return;
+            }
+            if (buildSite.EdgeDistance(transform.position) - Radius > InteractReach)
+            {
+                MoveTo(buildSite.ClosestPoint(transform.position), false);
+                return;
+            }
+            Halt();
+            Face(buildSite.transform.position);
+            if (buildSite.AddConstructionWork(dt, transform.position)) FinishBuilding();
+        }
+
+        void FinishBuilding()
+        {
+            buildSite = null;
+            var next = resumeNode ? resumeNode : ResourceNode.FindNearest(transform.position, 18f);
+            resumeNode = null;
+            if (next) CommandGather(next);
+            else CommandStop();
         }
 
         void UpdateGather(float dt)
@@ -379,7 +425,7 @@ namespace OpenSC3
                 offset += Vector3.forward * (0.35f * k);
                 lean += 10f * k;
             }
-            else if (IsHarvesting)
+            else if (IsHarvesting || IsBuilding)
             {
                 offset += Vector3.up * (Mathf.Abs(Mathf.Sin(Time.time * 9f)) * 0.08f);
                 lean += Mathf.Abs(Mathf.Sin(Time.time * 9f)) * 8f;

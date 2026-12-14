@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::OpenSC3.UnitData
   displayName: Siege Wyrm
   description: Living war-beast with cannons grafted to its back. Hits hard, takes a beating.
-  hotkey: 34
+  hotkey: 37
   cost: 275
   supply: 5
   trainTime: 30
@@ -30,6 +30,7 @@ MonoBehaviour:
   canGather: 0
   carryAmount: 5
   gatherTime: 2
+  buildable: []
   visual: 2
   bodyScale: {x: 1.5, y: 1.4, z: 1.5}
   modelPrefab: {fileID: 416844681018408134, guid: ddbda53a17ba45e46876dbd2ff25b854, type: 3}

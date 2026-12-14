@@ -1,12 +1,26 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace OpenSC3
 {
+    /// <summary>Which placeholder shape to build when there is no model.</summary>
+    public enum BuildingVisual { Hall, Depot, Barracks, Foundry }
+
     [CreateAssetMenu(menuName = "OpenSC3/Building Data", fileName = "Building_New")]
     public class BuildingData : ScriptableObject
     {
         public string displayName = "Building";
         [TextArea] public string description;
+
+        [Header("Construction")]
+        [Tooltip("Crystal a worker pays to lay the foundation.")]
+        public int cost = 100;
+        [Tooltip("Seconds of work for one worker. More workers build faster.")]
+        public float buildTime = 30f;
+        [Tooltip("Key a selected worker uses to start placing this building.")]
+        public Key buildHotkey = Key.None;
+        [Tooltip("A finished building of this type must exist before this one can be built.")]
+        public BuildingData requires;
 
         [Header("Vitals")]
         public float maxHealth = 1500f;
@@ -32,5 +46,6 @@ namespace OpenSC3
         [Header("Visuals")]
         [Tooltip("Optional model, pivot at ground centre, sized to the footprint. When empty, a placeholder is built from primitives.")]
         public GameObject modelPrefab;
+        public BuildingVisual visual;
     }
 }

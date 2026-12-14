@@ -108,14 +108,7 @@ namespace OpenSC3
             }
             else
             {
-                Part(PrimitiveType.Cube, visual, new Vector3(0f, size.y * 0.35f, 0f), new Vector3(size.x, size.y * 0.7f, size.z), accent);
-                Part(PrimitiveType.Cube, visual, new Vector3(0f, size.y * 0.72f, 0f), new Vector3(size.x * 0.8f, size.y * 0.25f, size.z * 0.8f), teamMat);
-                Part(PrimitiveType.Cylinder, visual, new Vector3(0f, size.y * 0.95f, 0f), new Vector3(size.x * 0.35f, size.y * 0.12f, size.z * 0.35f), cfg.crystalMaterial);
-                float px = size.x * 0.5f - 0.35f, pz = size.z * 0.5f - 0.35f;
-                foreach (var c in new[] { new Vector2(px, pz), new Vector2(-px, pz), new Vector2(px, -pz), new Vector2(-px, -pz) })
-                    Part(PrimitiveType.Cube, visual, new Vector3(c.x, size.y * 0.5f, c.y), new Vector3(0.7f, size.y, 0.7f), teamMat);
-                // Doorway marks the front, where units come out.
-                Part(PrimitiveType.Cube, visual, new Vector3(0f, size.y * 0.22f, size.z * 0.5f), new Vector3(size.x * 0.3f, size.y * 0.44f, 0.2f), teamMat);
+                BuildingPlaceholder(data.visual, visual, size, teamMat, accent, cfg.crystalMaterial);
             }
 
             float ringSize = Mathf.Max(size.x, size.z) * 1.5f;
@@ -181,6 +174,54 @@ namespace OpenSC3
             node.Configure(amount, 1.0f, visual);
             go.SetActive(true);
             return node;
+        }
+
+        /// <summary>Primitive stand-ins, one shape per building role, until real models exist.</summary>
+        static void BuildingPlaceholder(BuildingVisual kind, Transform visual, Vector3 size, Material team, Material accent, Material glow)
+        {
+            float hx = size.x * 0.5f, hz = size.z * 0.5f, h = size.y;
+            switch (kind)
+            {
+                case BuildingVisual.Depot:
+                    // Squat storage block with a glowing core and stacked containers.
+                    Part(PrimitiveType.Cube, visual, new Vector3(0f, h * 0.3f, 0f), new Vector3(size.x, h * 0.6f, size.z), accent);
+                    Part(PrimitiveType.Cube, visual, new Vector3(0f, h * 0.68f, 0f), new Vector3(size.x * 0.85f, h * 0.16f, size.z * 0.85f), team);
+                    Part(PrimitiveType.Cylinder, visual, new Vector3(0f, h * 0.85f, 0f), new Vector3(size.x * 0.4f, h * 0.15f, size.z * 0.4f), glow);
+                    Part(PrimitiveType.Cube, visual, new Vector3(hx * 0.55f, h * 0.15f, hz + 0.25f), new Vector3(size.x * 0.35f, h * 0.3f, 0.5f), team);
+                    Part(PrimitiveType.Cube, visual, new Vector3(-hx * 0.55f, h * 0.15f, hz + 0.25f), new Vector3(size.x * 0.35f, h * 0.3f, 0.5f), team);
+                    break;
+
+                case BuildingVisual.Barracks:
+                    // Long hall with a pitched roof, big front door and two banners.
+                    Part(PrimitiveType.Cube, visual, new Vector3(0f, h * 0.35f, 0f), new Vector3(size.x, h * 0.7f, size.z), accent);
+                    var roof = Part(PrimitiveType.Cube, visual, new Vector3(0f, h * 0.78f, 0f), new Vector3(size.x * 0.72f, size.x * 0.72f, size.z * 1.02f), team);
+                    roof.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                    roof.transform.localScale = new Vector3(size.x * 0.5f, size.x * 0.5f, size.z * 1.02f);
+                    Part(PrimitiveType.Cube, visual, new Vector3(0f, h * 0.25f, hz + 0.05f), new Vector3(size.x * 0.4f, h * 0.5f, 0.2f), team);
+                    Part(PrimitiveType.Cube, visual, new Vector3(hx * 0.75f, h * 0.65f, hz + 0.12f), new Vector3(0.5f, h * 0.7f, 0.08f), team);
+                    Part(PrimitiveType.Cube, visual, new Vector3(-hx * 0.75f, h * 0.65f, hz + 0.12f), new Vector3(0.5f, h * 0.7f, 0.08f), team);
+                    break;
+
+                case BuildingVisual.Foundry:
+                    // Heavy works: main block, raised gantry and two smoke stacks.
+                    Part(PrimitiveType.Cube, visual, new Vector3(0f, h * 0.3f, 0f), new Vector3(size.x, h * 0.6f, size.z), accent);
+                    Part(PrimitiveType.Cube, visual, new Vector3(-hx * 0.3f, h * 0.7f, 0f), new Vector3(size.x * 0.4f, h * 0.25f, size.z * 0.9f), team);
+                    Part(PrimitiveType.Cylinder, visual, new Vector3(hx * 0.5f, h * 0.75f, -hz * 0.4f), new Vector3(0.9f, h * 0.45f, 0.9f), accent);
+                    Part(PrimitiveType.Cylinder, visual, new Vector3(hx * 0.5f, h * 0.75f, hz * 0.3f), new Vector3(0.9f, h * 0.45f, 0.9f), accent);
+                    Part(PrimitiveType.Cube, visual, new Vector3(0f, h * 0.3f, hz + 0.05f), new Vector3(size.x * 0.55f, h * 0.55f, 0.2f), team);
+                    Part(PrimitiveType.Cube, visual, new Vector3(hx * 0.5f, h * 1.22f, -hz * 0.4f), new Vector3(1f, 0.15f, 1f), glow);
+                    break;
+
+                default:
+                    Part(PrimitiveType.Cube, visual, new Vector3(0f, h * 0.35f, 0f), new Vector3(size.x, h * 0.7f, size.z), accent);
+                    Part(PrimitiveType.Cube, visual, new Vector3(0f, h * 0.72f, 0f), new Vector3(size.x * 0.8f, h * 0.25f, size.z * 0.8f), team);
+                    Part(PrimitiveType.Cylinder, visual, new Vector3(0f, h * 0.95f, 0f), new Vector3(size.x * 0.35f, h * 0.12f, size.z * 0.35f), glow);
+                    float px = hx - 0.35f, pz = hz - 0.35f;
+                    foreach (var c in new[] { new Vector2(px, pz), new Vector2(-px, pz), new Vector2(px, -pz), new Vector2(-px, -pz) })
+                        Part(PrimitiveType.Cube, visual, new Vector3(c.x, h * 0.5f, c.y), new Vector3(0.7f, h, 0.7f), team);
+                    Part(PrimitiveType.Cube, visual, new Vector3(0f, h * 0.22f, hz), new Vector3(size.x * 0.3f, h * 0.44f, 0.2f), team);
+                    break;
+            }
         }
 
         static GameObject Part(PrimitiveType type, Transform parent, Vector3 localPos, Vector3 scale, Material mat)

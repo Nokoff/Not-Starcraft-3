@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::OpenSC3.UnitData
   displayName: Trooper
   description: Sturdy close-range fighter.
-  hotkey: 37
+  hotkey: 31
   cost: 75
   supply: 2
   trainTime: 14
@@ -30,6 +30,7 @@ MonoBehaviour:
   canGather: 0
   carryAmount: 5
   gatherTime: 2
+  buildable: []
   visual: 1
   bodyScale: {x: 0.82, y: 0.6, z: 0.82}
   modelPrefab: {fileID: 8209939505013005408, guid: cb54c89e4c6307f4b9bedad35a6265ac, type: 3}

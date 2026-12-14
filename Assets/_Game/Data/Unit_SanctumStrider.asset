@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::OpenSC3.UnitData
   displayName: Sanctum Strider
   description: Towering beam walker. Slow, enormous range and damage.
-  hotkey: 39
+  hotkey: 19
   cost: 350
   supply: 6
   trainTime: 36
@@ -30,6 +30,7 @@ MonoBehaviour:
   canGather: 0
   carryAmount: 5
   gatherTime: 2
+  buildable: []
   visual: 2
   bodyScale: {x: 1.8, y: 1.7, z: 1.8}
   modelPrefab: {fileID: 1750512357486664223, guid: 67af617653e4f574b8b6952cf3b86d36, type: 3}

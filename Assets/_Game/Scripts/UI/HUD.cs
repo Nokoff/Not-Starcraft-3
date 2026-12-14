@@ -33,6 +33,9 @@ namespace OpenSC3
         Image queueBar;
         readonly List<(Button button, UnitData unit, Text label)> trainButtons = new();
         Building shownBuilding;
+        bool shownConstructed;
+        UnitData shownBuilder;
+        readonly List<(Button button, BuildingData type, Text label)> buildButtons = new();
         float messageTimer;
         readonly StringBuilder sb = new();
 
@@ -69,7 +72,7 @@ namespace OpenSC3
 
             // Controls help, top left.
             helpText = Label(root, 16, TextAnchor.UpperLeft, MutedText);
-            Place(helpText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(18, -14), new Vector2(760, 120));
+            Place(helpText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(18, -14), new Vector2(800, 140));
             helpText.supportRichText = true;
             SetHelp(true);
 
@@ -194,14 +197,35 @@ namespace OpenSC3
             return button;
         }
 
-        void RebuildButtons(Building building)
+        void RebuildButtons(Building building, UnitData builder)
         {
             foreach (var tb in trainButtons) Destroy(tb.button.gameObject);
             trainButtons.Clear();
+            foreach (var bb in buildButtons) Destroy(bb.button.gameObject);
+            buildButtons.Clear();
             if (supplyButton) Destroy(supplyButton.gameObject);
             supplyButton = null;
+            tooltip.gameObject.SetActive(false);
             shownBuilding = building;
-            if (!building) return;
+            shownConstructed = building && building.IsConstructed;
+            shownBuilder = builder;
+
+            if (!building && builder && builder.buildable != null)
+            {
+                foreach (var type in builder.buildable)
+                {
+                    if (!type) continue;
+                    var button = MakeButton(type.displayName, out var label);
+                    var captured = type;
+                    button.onClick.AddListener(() => StartBuild(captured));
+                    var trigger = button.gameObject.AddComponent<EventTrigger>();
+                    AddTrigger(trigger, EventTriggerType.PointerEnter, () => ShowBuildTooltip(captured));
+                    AddTrigger(trigger, EventTriggerType.PointerExit, () => tooltip.gameObject.SetActive(false));
+                    buildButtons.Add((button, type, label));
+                }
+                return;
+            }
+            if (!building || !building.IsConstructed) return;
 
             if (building.Data.maxSupplyUpgrades > 0)
             {
@@ -257,6 +281,48 @@ namespace OpenSC3
             tooltip.gameObject.SetActive(true);
         }
 
+        void ShowBuildTooltip(BuildingData b)
+        {
+            sb.Clear();
+            sb.Append($"<b><size=22>{b.displayName}</size></b>   <color=#9AA3AE>[{b.buildHotkey}]</color>\n");
+            if (!string.IsNullOrEmpty(b.description)) sb.Append($"<color=#B8BEC6>{b.description}</color>\n");
+            sb.Append($"<color=#73E6FF>{b.cost} crystal</color>   {b.buildTime:0}s to build   Health {b.maxHealth:0}\n");
+            if (b.supplyProvided > 0) sb.Append($"Provides {b.supplyProvided} supply\n");
+            if (b.trainable != null && b.trainable.Length > 0)
+            {
+                sb.Append("Trains ");
+                for (int i = 0; i < b.trainable.Length; i++)
+                    if (b.trainable[i]) sb.Append(i > 0 ? ", " : "").Append(b.trainable[i].displayName);
+                sb.Append('\n');
+            }
+            if (b.requires && !Building.HasCompleted(GameManager.Instance.PlayerTeam, b.requires))
+                sb.Append($"<color=#FF8C5A>Requires a finished {b.requires.displayName}</color>");
+            tooltipText.text = sb.ToString();
+            tooltip.gameObject.SetActive(true);
+        }
+
+        void StartBuild(BuildingData type)
+        {
+            if (!selection || GameManager.Instance.IsGameOver) return;
+            var result = selection.BeginPlacement(type);
+            if (result == PlaceResult.Ok) { SoundFX.Play(Sfx.Select, 0.5f); return; }
+            SoundFX.Play(Sfx.Error, 0.7f);
+            OnPlacementFailed(result);
+        }
+
+        void OnPlacementFailed(PlaceResult result)
+        {
+            switch (result)
+            {
+                case PlaceResult.NotEnoughCrystal: ShowMessage("Not enough crystal"); break;
+                case PlaceResult.Locked:
+                    var t = selection ? selection.PlacingType : null;
+                    ShowMessage(t && t.requires ? $"Requires a finished {t.requires.displayName}" : "Not available yet"); break;
+                case PlaceResult.OutOfBounds: ShowMessage("Can't build outside the map"); break;
+                case PlaceResult.Blocked: ShowMessage("Can't build there"); break;
+            }
+        }
+
         void SetHelp(bool open)
         {
             helpOpen = open;
@@ -264,7 +330,8 @@ namespace OpenSC3
                 ? "Left-click / drag: select   Double-click: all of a type   Right-click: move, attack, gather, set rally\n" +
                   "A + click: attack-move   S: stop   Ctrl+1-9: save group   1-9: recall (twice to jump)\n" +
                   "F1: idle workers   Space: jump to last alert   Arrows / screen edge / middle-drag: pan   Wheel: zoom\n" +
-                  "Base selected: Q W E R T Y train, Z expand supply, Backspace cancels   M: mute   <color=#9AA3AE>H: hide help</color>"
+                  "Workers selected: D depot, B barracks, F foundry, then click to place (Shift keeps placing, Esc cancels)\n" +
+                  "Building selected: Q W E train, Backspace cancels   M: mute   <color=#9AA3AE>H: hide help</color>"
                 : "<color=#9AA3AE>H: controls</color>";
         }
 
@@ -283,6 +350,7 @@ namespace OpenSC3
             subscribed = true;
             GameManager.Instance.CrystalsDeposited += OnDeposit;
             GameManager.Instance.PlayerAttacked += OnPlayerAttacked;
+            if (selection) selection.PlacementFailed += OnPlacementFailed;
         }
 
         void OnDisable()
@@ -291,6 +359,7 @@ namespace OpenSC3
             subscribed = false;
             GameManager.Instance.CrystalsDeposited -= OnDeposit;
             GameManager.Instance.PlayerAttacked -= OnPlayerAttacked;
+            if (selection) selection.PlacementFailed -= OnPlacementFailed;
         }
 
         void OnDeposit(int team, int amount, Vector3 where)
@@ -323,10 +392,14 @@ namespace OpenSC3
             resourceText.text = $"<color=#73E6FF>Crystal</color>  {gm.Crystals(team)}        Supply  <color={supplyColor}>{used} / {cap}</color>";
 
             var building = selection ? selection.PrimaryOwnBuilding : null;
-            if (building != shownBuilding) RebuildButtons(building);
+            var builder = building ? null : SelectedBuilder(gm);
+            if (building != shownBuilding || builder != shownBuilder || (building && building.IsConstructed != shownConstructed))
+                RebuildButtons(building, builder);
             UpdateSelectionPanel(gm, building);
             UpdateButtons(gm, building);
+            UpdateBuildButtons(gm);
             HandleTrainHotkeys(building);
+            HandleBuildHotkeys();
 
             int secs = Mathf.FloorToInt(gm.MatchTime);
             clockText.text = $"{secs / 60:00}:{secs % 60:00}";
@@ -346,9 +419,11 @@ namespace OpenSC3
                 }
             }
             if (helpAutoHide > 0f && gm.MatchTime > helpAutoHide) { SetHelp(false); helpAutoHide = -1f; }
-            if (!building && tooltip.gameObject.activeSelf) tooltip.gameObject.SetActive(false);
+            if (!building && !builder && tooltip.gameObject.activeSelf) tooltip.gameObject.SetActive(false);
 
-            modeText.text = selection && selection.AttackMode ? "Attack-move: left-click a point or an enemy (right-click to cancel)" : "";
+            modeText.text = selection && selection.Placing
+                ? $"Place {selection.PlacingType.displayName}: left-click to build (Shift for more), right-click or Esc to cancel"
+                : selection && selection.AttackMode ? "Attack-move: left-click a point or an enemy (right-click to cancel)" : "";
             if (messageTimer > 0f)
             {
                 messageTimer -= Time.unscaledDeltaTime;
@@ -389,6 +464,10 @@ namespace OpenSC3
                     if (u.CanAttack) sb.Append($"Damage {u.Data.attackDamage:0}    Range {(u.Data.IsRanged ? u.Data.attackRange.ToString("0") : "melee")}\n");
                     sb.Append(DescribeOrder(u));
                 }
+                else if (e is Building site && !site.IsConstructed)
+                {
+                    sb.Append(site.Team == gm.PlayerTeam ? "Under construction. Backspace cancels (75% refund)." : "Under construction.");
+                }
                 else if (e is Building b)
                 {
                     sb.Append($"Provides {b.SupplyProvided} supply");
@@ -408,7 +487,13 @@ namespace OpenSC3
                 detailText.text = sb.ToString();
             }
 
-            if (building && building.Queue.Count > 0)
+            if (building && !building.IsConstructed)
+            {
+                queueText.text = $"Constructing   {building.BuildProgress01 * 100f:0}%";
+                queueBar.transform.parent.gameObject.SetActive(true);
+                queueBar.rectTransform.anchorMax = new Vector2(building.BuildProgress01, 1f);
+            }
+            else if (building && building.Queue.Count > 0)
             {
                 queueText.text = $"Training {building.Queue[0].displayName}" +
                                  (building.Queue.Count > 1 ? $"   (+{building.Queue.Count - 1} queued)" : "");
@@ -425,6 +510,7 @@ namespace OpenSC3
                 UnitOrder.Move => "Moving",
                 UnitOrder.AttackMove => "Attack-moving",
                 UnitOrder.Attack => u.Target ? $"Attacking {u.Target.DisplayName}" : "Attacking",
+                UnitOrder.Build => u.BuildSite ? $"Building {u.BuildSite.DisplayName}" : "Building",
                 UnitOrder.Gather => (u.IsHarvesting ? "Harvesting" : "Gathering") + cargo,
                 _ => (u.Target ? $"Fighting {u.Target.DisplayName}" : "Idle") + cargo,
             };
@@ -459,6 +545,46 @@ namespace OpenSC3
             }
         }
 
+        Unit SelectedBuilderUnit(GameManager gm)
+        {
+            if (!selection) return null;
+            foreach (var e in selection.Selected)
+                if (e is Unit u && u.Team == gm.PlayerTeam && u.IsAlive && u.Data.buildable != null && u.Data.buildable.Length > 0)
+                    return u;
+            return null;
+        }
+
+        UnitData SelectedBuilder(GameManager gm)
+        {
+            var u = SelectedBuilderUnit(gm);
+            return u ? u.Data : null;
+        }
+
+        void UpdateBuildButtons(GameManager gm)
+        {
+            int team = gm.PlayerTeam;
+            foreach (var (button, type, label) in buildButtons)
+            {
+                bool unlocked = !type.requires || Building.HasCompleted(team, type.requires);
+                bool affordable = gm.Crystals(team) >= type.cost;
+                bool active = selection && selection.PlacingType == type;
+                button.interactable = unlocked && affordable && !gm.IsGameOver;
+                button.GetComponent<Image>().color = active ? new Color(0.22f, 0.36f, 0.28f, 1f) : new Color(0.16f, 0.19f, 0.24f, 1f);
+                string costColor = affordable ? "#73E6FF" : "#FF8C5A";
+                label.text = unlocked
+                    ? $"<b>{type.displayName}</b>\n<color={costColor}>{type.cost}</color>  <color=#9AA3AE>[{type.buildHotkey}]</color>"
+                    : $"<b>{type.displayName}</b>\n<color=#9AA3AE>needs {type.requires.displayName}</color>";
+            }
+        }
+
+        void HandleBuildHotkeys()
+        {
+            var kb = Keyboard.current;
+            if (kb == null || buildButtons.Count == 0) return;
+            foreach (var (_, type, _) in buildButtons)
+                if (type.buildHotkey != Key.None && kb[type.buildHotkey].wasPressedThisFrame) StartBuild(type);
+        }
+
         void UpgradeSupply()
         {
             if (!shownBuilding) return;
@@ -472,6 +598,11 @@ namespace OpenSC3
         {
             var kb = Keyboard.current;
             if (!building || kb == null) return;
+            if (!building.IsConstructed)
+            {
+                if (kb.backspaceKey.wasPressedThisFrame) { building.CancelConstruction(); SoundFX.Play(Sfx.Command, 0.7f); }
+                return;
+            }
             if (kb.backspaceKey.wasPressedThisFrame) building.CancelLast();
             if (supplyButton && kb.zKey.wasPressedThisFrame) UpgradeSupply();
             foreach (var (_, unit, _) in trainButtons)
@@ -486,7 +617,7 @@ namespace OpenSC3
             switch (result)
             {
                 case TrainResult.NotEnoughCrystal: ShowMessage("Not enough crystal"); break;
-                case TrainResult.NotEnoughSupply: ShowMessage("Not enough supply: expand it at the Command Hall (Z)"); break;
+                case TrainResult.NotEnoughSupply: ShowMessage("Not enough supply: build a Supply Depot"); break;
                 case TrainResult.QueueFull: ShowMessage("Training queue is full"); break;
             }
         }
@@ -521,6 +652,14 @@ namespace OpenSC3
                 GUI.DrawTexture(new Rect(r.x - 1, r.y - 1, r.width + 2, r.height + 2), tex);
                 GUI.color = k > 0.6f ? new Color(0.35f, 0.9f, 0.4f) : k > 0.3f ? new Color(1f, 0.8f, 0.25f) : new Color(1f, 0.3f, 0.25f);
                 GUI.DrawTexture(new Rect(r.x, r.y, r.width * k, r.height), tex);
+                if (e is Building b && !b.IsConstructed)
+                {
+                    var pr = new Rect(r.x, r.y + h + 3f * uiScale, r.width, h * 0.7f);
+                    GUI.color = new Color(0f, 0f, 0f, 0.75f);
+                    GUI.DrawTexture(new Rect(pr.x - 1, pr.y - 1, pr.width + 2, pr.height + 2), tex);
+                    GUI.color = CrystalColor;
+                    GUI.DrawTexture(new Rect(pr.x, pr.y, pr.width * b.BuildProgress01, pr.height), tex);
+                }
             }
             GUI.color = Color.white;
             DrawFloaters(cam, uiScale);

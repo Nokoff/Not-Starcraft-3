@@ -152,7 +152,9 @@ namespace OpenSC3
         public Building MainBuilding(int team)
         {
             foreach (var e in Entity.All)
-                if (e is Building b && b.Team == team && b.IsAlive && b.Data.isDropOff) return b;
+                if (e is Building b && b.Team == team && b.IsAlive && b.IsConstructed && b.Data.isDropOff) return b;
+            foreach (var e in Entity.All)
+                if (e is Building b && b.Team == team && b.IsAlive && b.IsConstructed) return b;
             foreach (var e in Entity.All)
                 if (e is Building b && b.Team == team && b.IsAlive) return b;
             return null;

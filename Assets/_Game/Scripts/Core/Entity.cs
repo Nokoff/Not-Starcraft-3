@@ -81,6 +81,8 @@ namespace OpenSC3
             if (Health <= 0f) Die();
         }
 
+        protected void SetHealth(float value) => Health = Mathf.Clamp(value, 0.01f, MaxHealth);
+
         public void Heal(float amount)
         {
             if (IsAlive) Health = Mathf.Min(MaxHealth, Health + amount);
