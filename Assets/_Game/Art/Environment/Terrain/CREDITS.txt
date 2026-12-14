@@ -1,0 +1,1 @@
+Terrain textures from Poly Haven (https://polyhaven.com), CC0: sparse_grass, brown_mud_dry, rocky_terrain_02, rock_face_03 (2K colour + OpenGL normal).

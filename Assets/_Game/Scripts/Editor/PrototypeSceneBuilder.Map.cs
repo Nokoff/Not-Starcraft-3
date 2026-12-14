@@ -105,10 +105,12 @@ namespace OpenSC3.EditorTools
             data.SetHeights(0, 0, heights);
             AssetDatabase.CreateAsset(data, dataPath);
 
-            var grass = TerrainLayerAsset("Grass", GeneratedTexture("GroundNoise", 512, GroundPixel, TextureWrapMode.Repeat, true), 9f);
-            var dirt = TerrainLayerAsset("Dirt", GeneratedTexture("DirtNoise", 512, DirtPixel, TextureWrapMode.Repeat, true), 7f);
-            var cliff = TerrainLayerAsset("Cliff", GeneratedTexture("CliffNoise", 512, CliffPixel, TextureWrapMode.Repeat, true), 6f);
-            var plateau = TerrainLayerAsset("Highland", GeneratedTexture("HighlandNoise", 512, HighlandPixel, TextureWrapMode.Repeat, true), 9f);
+            // Photo-scanned CC0 sets from Poly Haven (see Art/Environment/Terrain/CREDITS.txt).
+            // Falls back to the generated textures if a set is missing.
+            var grass = TerrainLayerAsset("Grass", "sparse_grass", GeneratedTexture("GroundNoise", 512, GroundPixel, TextureWrapMode.Repeat, true), 7f, new Color(0.82f, 1.02f, 0.68f));
+            var dirt = TerrainLayerAsset("Dirt", "brown_mud_dry", GeneratedTexture("DirtNoise", 512, DirtPixel, TextureWrapMode.Repeat, true), 6f, Color.white);
+            var cliff = TerrainLayerAsset("Cliff", "rock_face_03", GeneratedTexture("CliffNoise", 512, CliffPixel, TextureWrapMode.Repeat, true), 7f, new Color(0.9f, 0.88f, 0.85f));
+            var plateau = TerrainLayerAsset("Highland", "rocky_terrain_02", GeneratedTexture("HighlandNoise", 512, HighlandPixel, TextureWrapMode.Repeat, true), 11f, Color.white);
             data.terrainLayers = new[] { grass, dirt, cliff, plateau };
             PaintSplat(data);
             EditorUtility.SetDirty(data);
@@ -120,6 +122,7 @@ namespace OpenSC3.EditorTools
             go.transform.position = new Vector3(MapMin, 0f, MapMin);
             var terrain = go.GetComponent<Terrain>();
             terrain.materialTemplate = TerrainMaterial();
+            EnableTerrainNormals(terrain.materialTemplate);
             terrain.heightmapPixelError = 3f;
             terrain.basemapDistance = 400f;
             terrain.drawInstanced = true;
@@ -150,8 +153,11 @@ namespace OpenSC3.EditorTools
                     // Worn dirt around bases and crystal, plus a patchy noise.
                     float nearBase = 0f;
                     foreach (var f in fields) nearBase = Mathf.Max(nearBase, 1f - Smooth(5f, 11f, Vector2.Distance(new Vector2(x, z), f)));
-                    float patch = Smooth(0.55f, 0.8f, 0.5f + 0.5f * Mathf.Sin(x * 0.23f + Mathf.Sin(z * 0.11f) * 2f) * Mathf.Sin(z * 0.19f + 1.7f));
-                    float wDirt = Mathf.Max(nearBase * 0.85f, patch * 0.45f);
+                    // Irregular worn patches: several incommensurate waves, so the pattern doesn't visibly repeat.
+                    float pn = Mathf.Sin(x * 0.131f + Mathf.Sin(z * 0.071f) * 2.3f) * Mathf.Sin(z * 0.117f + 1.7f + Mathf.Sin(x * 0.053f) * 1.9f)
+                             + 0.6f * Mathf.Sin((x * 0.6f - z) * 0.083f + 0.4f) * Mathf.Sin((x + z * 0.7f) * 0.097f + 2.1f);
+                    float patch = Smooth(0.45f, 1.1f, pn);
+                    float wDirt = Mathf.Max(nearBase * 0.8f, patch * 0.55f);
                     float wHigh = Smooth(2.2f, 3.2f, h) * (1f - Smooth(5f, 7f, h));
                     float wGrass = 1f;
 
@@ -167,8 +173,32 @@ namespace OpenSC3.EditorTools
             data.SetAlphamaps(0, 0, maps);
         }
 
-        static TerrainLayer TerrainLayerAsset(string name, Texture2D tex, float tile)
+        const string TerrainTexDir = Root + "/Art/Environment/Terrain";
+
+        static Texture2D TerrainTexture(string file, bool normal)
         {
+            string path = $"{TerrainTexDir}/{file}.jpg";
+            var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (!ti) return null;
+            var type = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
+            if (ti.textureType != type || ti.maxTextureSize != 2048 || ti.anisoLevel != 4)
+            {
+                ti.textureType = type;
+                ti.sRGBTexture = !normal;
+                ti.maxTextureSize = 2048;
+                ti.anisoLevel = 4;
+                ti.wrapMode = TextureWrapMode.Repeat;
+                ti.mipmapEnabled = true;
+                ti.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static TerrainLayer TerrainLayerAsset(string name, string scanned, Texture2D fallback, float tile, Color tint)
+        {
+            var diffuse = TerrainTexture(scanned + "_diff", false);
+            var normal = diffuse ? TerrainTexture(scanned + "_nor_gl", true) : null;
+            var tex = diffuse ? diffuse : fallback;
             string path = $"{MatDir}/Terrain_{name}.terrainlayer";
             var layer = AssetDatabase.LoadAssetAtPath<TerrainLayer>(path);
             if (!layer)
@@ -177,6 +207,10 @@ namespace OpenSC3.EditorTools
                 AssetDatabase.CreateAsset(layer, path);
             }
             layer.diffuseTexture = tex;
+            layer.normalMapTexture = normal;
+            layer.normalScale = 1f;
+            layer.diffuseRemapMin = Vector4.zero;
+            layer.diffuseRemapMax = tint;
             layer.tileSize = new Vector2(tile, tile);
             layer.smoothness = 0.05f;
             layer.metallic = 0f;
@@ -192,6 +226,12 @@ namespace OpenSC3.EditorTools
             mat = new Material(Shader.Find("Universal Render Pipeline/Terrain/Lit")) { name = "Terrain" };
             AssetDatabase.CreateAsset(mat, path);
             return mat;
+        }
+
+        static void EnableTerrainNormals(Material mat)
+        {
+            mat.EnableKeyword("_NORMALMAP");
+            EditorUtility.SetDirty(mat);
         }
 
         // ---------- Seamless generated textures ----------

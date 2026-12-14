@@ -7,10 +7,10 @@ TerrainLayer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Terrain_Highland
-  m_DiffuseTexture: {fileID: 2800000, guid: 3eee1c74472cbc14cbc223235cbd6276, type: 3}
-  m_NormalMapTexture: {fileID: 0}
+  m_DiffuseTexture: {fileID: 2800000, guid: 8020e80e07b7e5543b3633f3a7fe486e, type: 3}
+  m_NormalMapTexture: {fileID: 2800000, guid: bf6c5562dfd2b08478bf0f19bc3f286f, type: 3}
   m_MaskMapTexture: {fileID: 0}
-  m_TileSize: {x: 9, y: 9}
+  m_TileSize: {x: 11, y: 11}
   m_TileOffset: {x: 0, y: 0}
   m_Specular: {r: 0, g: 0, b: 0, a: 0}
   m_Metallic: 0
