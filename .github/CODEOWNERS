@@ -1,0 +1,32 @@
+# Reviewers are requested automatically from this file.
+# When an area gets a lead (see ROADMAP.md), add them on that area's line, for example:
+#   /Assets/_Game/Scripts/AI/   @Nokoff @area-lead-login
+
+*                                         @Nokoff
+
+# Economy
+/Assets/_Game/Scripts/Economy/            @Nokoff
+# Combat and units
+/Assets/_Game/Scripts/Units/              @Nokoff
+/Assets/_Game/Scripts/Core/Projectile.cs  @Nokoff
+# Buildings
+/Assets/_Game/Scripts/Buildings/          @Nokoff
+# AI opponent
+/Assets/_Game/Scripts/AI/                 @Nokoff
+# Maps
+/Assets/_Game/Scripts/Editor/PrototypeSceneBuilder.Map.cs  @Nokoff
+/Assets/_Game/Art/Environment/            @Nokoff
+# UI, camera and controls
+/Assets/_Game/Scripts/UI/                 @Nokoff
+/Assets/_Game/Scripts/Control/            @Nokoff
+# Visuals
+/Assets/_Game/Shaders/                    @Nokoff
+# Art
+/Assets/_Game/Art/Units/                  @Nokoff
+/Assets/_Game/Art/Buildings/              @Nokoff
+/Tools/                                   @Nokoff
+# Tooling and repository
+/.github/                                 @Nokoff
+/Assets/_Game/Scripts/Editor/             @Nokoff
+/ProjectSettings/                         @Nokoff
+/Packages/                                @Nokoff

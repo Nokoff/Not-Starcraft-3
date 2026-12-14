@@ -1,0 +1,37 @@
+name: Bug report
+description: Something in the game or the editor tools is broken.
+labels: ["type: bug", "status: needs triage"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start a match on Normal
+        2. Select a worker and press B
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Console errors
+      description: Paste any errors or warnings from the Unity Console.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Commit hash or release, Unity version, and OS.
+      placeholder: "main @ e45584a, Unity 6000.7, Windows 11"
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or clip

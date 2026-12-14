@@ -1,0 +1,86 @@
+# Lets contributors claim an issue by commenting "/claim" and release it with "/unclaim".
+# Rules (see CONTRIBUTING.md): the issue must be labelled "status: ready" and unassigned,
+# and a contributor may hold one open claim at a time. Maintainers and collaborators are exempt
+# from the one-claim limit.
+name: Claim issues
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+concurrency:
+  group: claim-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  claim:
+    if: >-
+      !github.event.issue.pull_request &&
+      (startsWith(github.event.comment.body, '/claim') || startsWith(github.event.comment.body, '/unclaim'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const READY = 'status: ready';
+            const CLAIMED = 'status: claimed';
+            const { owner, repo } = context.repo;
+            const issue = context.payload.issue;
+            const comment = context.payload.comment;
+            const user = comment.user.login;
+            const command = comment.body.trim().split(/\s+/)[0].toLowerCase();
+            const trusted = ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(comment.author_association);
+            const labels = issue.labels.map(l => l.name);
+            const assignees = (issue.assignees || []).map(a => a.login);
+
+            const reply = body => github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
+            const react = content => github.rest.reactions.createForIssueComment({ owner, repo, comment_id: comment.id, content });
+            const removeLabel = name => github.rest.issues.removeLabel({ owner, repo, issue_number: issue.number, name }).catch(() => {});
+
+            if (command === '/unclaim') {
+              if (!assignees.includes(user) && !trusted) {
+                return reply(`@${user} you can only release an issue that is assigned to you.`);
+              }
+              const target = assignees.includes(user) ? [user] : assignees;
+              await github.rest.issues.removeAssignees({ owner, repo, issue_number: issue.number, assignees: target });
+              await removeLabel(CLAIMED);
+              await github.rest.issues.addLabels({ owner, repo, issue_number: issue.number, labels: [READY] });
+              await react('+1');
+              return reply(`Released. This issue is open for anyone to \`/claim\` again.`);
+            }
+
+            if (command !== '/claim') return;
+
+            if (issue.state !== 'open') return reply(`@${user} this issue is closed.`);
+            if (assignees.length > 0) {
+              return reply(`@${user} this issue is already claimed by ${assignees.map(a => '@' + a).join(', ')}. Have a look at other issues labelled \`${READY}\`.`);
+            }
+            if (!labels.includes(READY)) {
+              return reply(`@${user} this issue isn't marked \`${READY}\` yet, so it may still need scoping or a design decision. Ask about it here, or pick an issue labelled \`${READY}\`.`);
+            }
+
+            if (!trusted) {
+              const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', assignee: user, per_page: 100 });
+              const others = open.filter(i => !i.pull_request && i.number !== issue.number);
+              if (others.length > 0) {
+                return reply(`@${user} you already have an open claim: ${others.map(i => '#' + i.number).join(', ')}. Finish it or comment \`/unclaim\` there first. One claim at a time keeps tasks moving.`);
+              }
+            }
+
+            const { data } = await github.rest.issues.addAssignees({ owner, repo, issue_number: issue.number, assignees: [user] });
+            if (!data.assignees.some(a => a.login === user)) {
+              return reply(`@${user} I couldn't assign this to you automatically. A maintainer will assign it shortly; treat it as yours.`);
+            }
+            await removeLabel(READY);
+            await github.rest.issues.addLabels({ owner, repo, issue_number: issue.number, labels: [CLAIMED] });
+            await react('rocket');
+            await reply([
+              `@${user} it's yours. 🚀`,
+              ``,
+              `- Branch name suggestion: \`${issue.number}-<short-slug>\`. Put \`Closes #${issue.number}\` in your pull request.`,
+              `- No activity from you for 7 days gets a reminder; after 14 days the claim is released. A quick "still on it" comment resets the clock.`,
+              `- Changed your mind? Comment \`/unclaim\`.`,
+            ].join('\n'));

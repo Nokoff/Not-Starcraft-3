@@ -1,0 +1,65 @@
+# Daily check of claimed issues. If the assignee has shown no activity on the issue
+# (comment, linked pull request, commit reference) for REMIND_DAYS, post a reminder;
+# after RELEASE_DAYS, unassign them and mark the issue ready again.
+name: Stale claims
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          REMIND_DAYS: "7"
+          RELEASE_DAYS: "14"
+        with:
+          script: |
+            const READY = 'status: ready';
+            const CLAIMED = 'status: claimed';
+            const MARKER = '<!-- stale-claim-reminder -->';
+            const DAY = 24 * 60 * 60 * 1000;
+            const remindAfter = Number(process.env.REMIND_DAYS) * DAY;
+            const releaseAfter = Number(process.env.RELEASE_DAYS) * DAY;
+            const { owner, repo } = context.repo;
+            const now = Date.now();
+
+            const issues = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', labels: CLAIMED, per_page: 100 });
+            for (const issue of issues) {
+              if (issue.pull_request || !issue.assignees?.length) continue;
+              const assignees = issue.assignees.map(a => a.login);
+              const events = await github.paginate(github.rest.issues.listEventsForTimeline, { owner, repo, issue_number: issue.number, per_page: 100 });
+
+              // Last sign of life from an assignee: being assigned, a comment, or a reference from their PR or commit.
+              let last = 0;
+              let lastReminder = 0;
+              for (const e of events) {
+                const when = Date.parse(e.created_at || e.updated_at || e.submitted_at || 0) || 0;
+                const who = e.actor?.login || e.user?.login || e.author?.login;
+                if (e.event === 'assigned' && assignees.includes(e.assignee?.login)) last = Math.max(last, when);
+                else if (assignees.includes(who)) last = Math.max(last, when);
+                if (e.event === 'commented' && (e.body || '').includes(MARKER)) lastReminder = Math.max(lastReminder, when);
+              }
+              if (!last) continue;
+              const idle = now - last;
+              const mention = assignees.map(a => '@' + a).join(' ');
+
+              if (idle >= releaseAfter && lastReminder > last) {
+                await github.rest.issues.removeAssignees({ owner, repo, issue_number: issue.number, assignees });
+                await github.rest.issues.removeLabel({ owner, repo, issue_number: issue.number, name: CLAIMED }).catch(() => {});
+                await github.rest.issues.addLabels({ owner, repo, issue_number: issue.number, labels: [READY] });
+                await github.rest.issues.createComment({ owner, repo, issue_number: issue.number,
+                  body: `${mention} this claim had no activity for ${process.env.RELEASE_DAYS} days, so it's been released and anyone can \`/claim\` it. Thanks for looking at it! If you've got work in progress, open a draft pull request and claim it again.` });
+                core.info(`Released #${issue.number}`);
+              } else if (idle >= remindAfter && lastReminder <= last) {
+                await github.rest.issues.createComment({ owner, repo, issue_number: issue.number,
+                  body: `${MARKER}\n${mention} just checking in: are you still working on this? A short comment or a draft pull request keeps the claim. Otherwise it will be released in ${process.env.RELEASE_DAYS - process.env.REMIND_DAYS} days so someone else can pick it up (or comment \`/unclaim\` now).` });
+                core.info(`Reminded #${issue.number}`);
+              }
+            }
