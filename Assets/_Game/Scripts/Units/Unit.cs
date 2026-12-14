@@ -38,6 +38,7 @@ namespace OpenSC3
         ResourceNode resumeNode;
         float walkPhase;
         float idleSeed;
+        Vector3 visualScale = Vector3.one;
 
         public UnitData Data => data;
         public UnitOrder Order => order;
@@ -67,7 +68,7 @@ namespace OpenSC3
             base.Awake();
             Radius = data.radius;
             agent = GetComponent<NavMeshAgent>();
-            if (VisualRoot) visualRest = VisualRoot.localPosition;
+            if (VisualRoot) { visualRest = VisualRoot.localPosition; visualScale = VisualRoot.localScale; }
             idleSeed = Random.value * 10f;
             if (cargoVisual) cargoVisual.SetActive(false);
         }
@@ -260,6 +261,7 @@ namespace OpenSC3
                 if (cfg) Effects.Tracer(from, impact, cfg.tracerMaterial, color);
                 Effects.Flash(from, color, 0.5f + Radius * 0.3f, 0.06f);
                 SoundFX.PlayAt(Sfx.Shot, transform.position, 0.5f + Radius * 0.2f);
+                recoilTimer = IsHeavy ? 0.3f : 0.15f;
             }
             else
             {
@@ -273,6 +275,7 @@ namespace OpenSC3
 
         protected override void OnDamaged(Entity attacker)
         {
+            flinchTimer = 0.15f;
             RespondTo(attacker);
         }
 
@@ -405,18 +408,44 @@ namespace OpenSC3
             transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(dir), 720f * Time.deltaTime);
         }
 
-        // The models have no rigs, so movement is suggested with a bob, a lean and a recoil.
+        // Motion for unrigged models: footfalls, lean into turns, recoil, flinch and a spawn pop.
+        float recoilTimer, flinchTimer, spawnTimer = 0.35f, bank, lastYaw;
+        bool footDown;
+        protected override bool Topples => true;
+
+        bool IsHeavy => Radius >= 1f;
+
         void AnimateLunge(float dt)
         {
             if (!VisualRoot) return;
             float speed = agent && agent.enabled ? agent.velocity.magnitude : 0f;
             float moving = Mathf.Clamp01(speed / Mathf.Max(0.1f, data.moveSpeed));
-            walkPhase += dt * speed * (6f / Mathf.Max(0.6f, Radius * 2.2f));
-            float stride = Mathf.Clamp(visualHeight * 0.035f, 0.03f, 0.12f);
+            // Big walkers take slower, heavier strides.
+            float cadence = IsHeavy ? 3.2f : 6f;
+            walkPhase += dt * speed * (cadence / Mathf.Max(0.6f, Radius * 2.2f));
+            float stride = Mathf.Clamp(visualHeight * 0.035f, 0.03f, 0.14f);
 
-            var offset = Vector3.up * (Mathf.Abs(Mathf.Sin(walkPhase)) * stride * moving);
-            float lean = moving * 6f;
-            float sway = Mathf.Sin(walkPhase) * 2.5f * moving;
+            float step = Mathf.Abs(Mathf.Sin(walkPhase));
+            // Heavy units drop hard onto each foot instead of bouncing.
+            float lift = IsHeavy ? Mathf.Pow(step, 0.6f) : step;
+            var offset = Vector3.up * (lift * stride * moving);
+            float lean = moving * (IsHeavy ? 3f : 6f);
+            float sway = Mathf.Sin(walkPhase) * (IsHeavy ? 4f : 2.5f) * moving;
+            float yaw = Mathf.Sin(walkPhase) * (IsHeavy ? 3f : 0f) * moving;
+
+            // Footfalls: dust under heavy walkers.
+            bool down = step < 0.15f && moving > 0.3f;
+            if (down && !footDown && IsHeavy && !HiddenByFog)
+                Effects.Burst(transform.position + transform.right * (Mathf.Sin(walkPhase * 0.5f) > 0 ? Radius * 0.5f : -Radius * 0.5f),
+                    new Color(0.5f, 0.47f, 0.4f, 0.8f), 4, 1.2f, 0.5f, 0.7f, 0.2f);
+            footDown = down;
+
+            // Bank into turns.
+            float yawNow = transform.eulerAngles.y;
+            float turnRate = dt > 0f ? Mathf.DeltaAngle(lastYaw, yawNow) / dt : 0f;
+            lastYaw = yawNow;
+            bank = Mathf.Lerp(bank, Mathf.Clamp(-turnRate * 0.04f, -8f, 8f) * moving, 1f - Mathf.Exp(-8f * dt));
+            sway += bank;
 
             if (lungeTimer > 0f)
             {
@@ -432,12 +461,39 @@ namespace OpenSC3
             }
             else if (moving < 0.05f)
             {
-                // Idle: a slow breathing bob, offset per unit so a group doesn't move in lockstep.
+                // Idle: a slow breathing bob and a look around, offset per unit so a group doesn't move in lockstep.
                 offset += Vector3.up * (Mathf.Sin(Time.time * 1.6f + idleSeed) * stride * 0.25f);
+                yaw += Mathf.Sin(Time.time * 0.35f + idleSeed * 3f) * (IsHeavy ? 4f : 7f);
+            }
+
+            if (recoilTimer > 0f)
+            {
+                recoilTimer -= dt;
+                float k = Mathf.Clamp01(recoilTimer / (IsHeavy ? 0.3f : 0.15f));
+                k *= k;
+                offset += Vector3.back * ((IsHeavy ? 0.3f : 0.12f) * k);
+                lean -= (IsHeavy ? 7f : 5f) * k;
+            }
+            if (flinchTimer > 0f)
+            {
+                flinchTimer -= dt;
+                float k = Mathf.Clamp01(flinchTimer / 0.15f);
+                lean -= 6f * k;
+                sway += Mathf.Sin(Time.time * 60f) * 3f * k;
+            }
+
+            float scale = 1f;
+            if (spawnTimer > 0f)
+            {
+                spawnTimer -= dt;
+                float k = 1f - Mathf.Clamp01(spawnTimer / 0.35f);
+                // Ease out with a small overshoot.
+                scale = 1f + Mathf.Sin(k * Mathf.PI) * 0.12f - (1f - k) * (1f - k) * 0.5f;
             }
 
             VisualRoot.localPosition = visualRest + offset;
-            VisualRoot.localRotation = Quaternion.Euler(lean, 0f, sway);
+            VisualRoot.localRotation = Quaternion.Euler(lean, yaw, sway);
+            VisualRoot.localScale = visualScale * scale;
         }
 
         protected override void OnDied()

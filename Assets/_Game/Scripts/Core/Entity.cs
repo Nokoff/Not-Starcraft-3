@@ -128,17 +128,48 @@ namespace OpenSC3
             StartCoroutine(DeathRoutine());
         }
 
+        /// <summary>Units keel over and sink; buildings collapse into the ground.</summary>
+        protected virtual bool Topples => false;
+
         IEnumerator DeathRoutine()
         {
             var root = visualRoot ? visualRoot : transform;
             Vector3 scale = root.localScale, pos = root.localPosition;
-            const float duration = 0.45f;
-            for (float t = 0f; t < duration; t += Time.deltaTime)
+            var rot = root.localRotation;
+            if (Topples)
             {
-                float k = t / duration;
-                root.localScale = scale * (1f - k * 0.8f);
-                root.localPosition = pos + Vector3.down * k;
-                yield return null;
+                // Fall to one side, rest a moment, then sink out of sight.
+                var axis = UnityEngine.Random.value < 0.5f ? Vector3.forward : Vector3.right;
+                float sign = UnityEngine.Random.value < 0.5f ? -1f : 1f;
+                for (float t = 0f; t < 0.4f; t += Time.deltaTime)
+                {
+                    float k = t / 0.4f;
+                    root.localRotation = rot * Quaternion.AngleAxis(sign * 80f * k * k, axis);
+                    yield return null;
+                }
+                root.localRotation = rot * Quaternion.AngleAxis(sign * 80f, axis);
+                yield return new WaitForSeconds(0.9f);
+                for (float t = 0f; t < 0.8f; t += Time.deltaTime)
+                {
+                    root.localPosition = pos + Vector3.down * (t / 0.8f * Mathf.Max(1f, Radius * 1.6f));
+                    yield return null;
+                }
+            }
+            else
+            {
+                float duration = 1.1f;
+                float depth = BarHeight;
+                for (float t = 0f; t < duration; t += Time.deltaTime)
+                {
+                    float k = t / duration;
+                    // Shudder while sinking.
+                    var shake = new Vector3(Mathf.Sin(t * 53f), 0f, Mathf.Cos(t * 47f)) * 0.08f * (1f - k);
+                    root.localScale = new Vector3(scale.x * (1f - k * 0.15f), scale.y * (1f - k * 0.6f), scale.z * (1f - k * 0.15f));
+                    root.localPosition = pos + shake + Vector3.down * (k * k * depth * 0.5f);
+                    if (UnityEngine.Random.value < 0.25f)
+                        Effects.Burst(transform.position + new Vector3(UnityEngine.Random.Range(-Radius, Radius), 0.3f, UnityEngine.Random.Range(-Radius, Radius)), new Color(0.45f, 0.42f, 0.38f), 6, 2f, 0.6f, 1.2f);
+                    yield return null;
+                }
             }
             Destroy(gameObject);
         }
