@@ -124,9 +124,9 @@ namespace OpenSC3.EditorTools
             hall.supplyProvided = 20; hall.maxSupplyUpgrades = 0; hall.visual = BuildingVisual.Hall;
             worker.buildable = new[] { depot, barracks, foundry };
             worker.hotkey = Key.Q; trooper.hotkey = Key.Q; ranger.hotkey = Key.W;
-            if (atlas) atlas.hotkey = Key.Q;
-            if (wyrm) wyrm.hotkey = Key.W;
-            if (strider) strider.hotkey = Key.E;
+            if (atlas) { atlas.hotkey = Key.Q; atlas.attackStyle = AttackStyle.Shell; atlas.splashRadius = 1.2f; }
+            if (wyrm) { wyrm.hotkey = Key.W; wyrm.attackStyle = AttackStyle.Shell; wyrm.splashRadius = 2.2f; }
+            if (strider) { strider.hotkey = Key.E; strider.attackStyle = AttackStyle.Beam; }
             foreach (var o in new Object[] { depot, barracks, foundry, hall, worker, trooper, ranger, atlas, wyrm, strider })
                 if (o) EditorUtility.SetDirty(o);
 

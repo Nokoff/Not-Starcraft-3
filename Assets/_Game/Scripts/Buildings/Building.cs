@@ -156,8 +156,25 @@ namespace OpenSC3
             hasRally = true;
         }
 
+        float smokeTimer;
+
+        /// <summary>Damaged buildings smoke, and burn when badly hurt.</summary>
+        void DamageEffects()
+        {
+            float k = Health / MaxHealth;
+            if (k > 0.6f || HiddenByFog) return;
+            smokeTimer -= Time.deltaTime;
+            if (smokeTimer > 0f) return;
+            smokeTimer = Mathf.Lerp(0.05f, 0.25f, k / 0.6f);
+            var half = data.size * 0.4f;
+            var p = transform.position + new Vector3(Random.Range(-half.x, half.x), data.size.y * Random.Range(0.6f, 1f), Random.Range(-half.z, half.z));
+            Effects.Smoke(p, new Color(0.16f, 0.15f, 0.14f, 0.9f), 2, 2.4f, 2.8f);
+            if (k < 0.3f) Effects.Smoke(p, new Color(1f, 0.55f, 0.2f, 1f), 2, 1.1f, 0.6f);
+        }
+
         void Update()
         {
+            if (IsAlive && constructed) DamageEffects();
             if (!IsAlive || !constructed) return;
             if (GameManager.Instance && GameManager.Instance.IsGameOver) return;
             if (IsUpgradingSupply)

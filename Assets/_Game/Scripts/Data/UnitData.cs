@@ -4,6 +4,8 @@ using UnityEngine.InputSystem;
 namespace OpenSC3
 {
     public enum UnitVisual { Worker, Melee, Ranged }
+    /// <summary>How a ranged attack looks and lands: instant bullets, arcing shells with splash, or a sustained beam.</summary>
+    public enum AttackStyle { Bullet, Shell, Beam }
 
     /// <summary>Stats and look of one unit type. Factions are built by giving buildings different lists of these.</summary>
     [CreateAssetMenu(menuName = "OpenSC3/Unit Data", fileName = "Unit_New")]
@@ -44,6 +46,9 @@ namespace OpenSC3
 
         [Header("Visuals")]
         public UnitVisual visual;
+        public AttackStyle attackStyle;
+        [Tooltip("Shells only: enemies this close to the impact take half damage.")]
+        public float splashRadius;
         public Vector3 bodyScale = new(0.7f, 0.55f, 0.7f);
         [Tooltip("Optional model. When empty, a placeholder is built from primitives.")]
         public GameObject modelPrefab;

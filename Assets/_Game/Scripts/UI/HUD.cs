@@ -426,6 +426,8 @@ namespace OpenSC3
             sb.Append($"Health {u.maxHealth:0}   Armor {u.armor}   Speed {u.moveSpeed:0.#}\n");
             if (u.attackDamage > 0f)
                 sb.Append($"Damage {u.attackDamage:0} every {u.attackCooldown:0.#}s   Range {(u.IsRanged ? u.attackRange.ToString("0") : "melee")}");
+            if (u.attackStyle == AttackStyle.Shell && u.splashRadius > 0f) sb.Append("\nShells splash nearby enemies");
+            else if (u.attackStyle == AttackStyle.Beam) sb.Append("\nSustained energy beam");
             if (u.canGather) sb.Append("\nGathers crystal");
             tooltipText.text = sb.ToString();
             tooltip.gameObject.SetActive(true);

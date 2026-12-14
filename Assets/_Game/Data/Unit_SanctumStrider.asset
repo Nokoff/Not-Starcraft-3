@@ -32,6 +32,8 @@ MonoBehaviour:
   gatherTime: 2
   buildable: []
   visual: 2
+  attackStyle: 2
+  splashRadius: 0
   bodyScale: {x: 1.8, y: 1.7, z: 1.8}
   modelPrefab: {fileID: 1750512357486664223, guid: 67af617653e4f574b8b6952cf3b86d36, type: 3}
   modelScale: 1

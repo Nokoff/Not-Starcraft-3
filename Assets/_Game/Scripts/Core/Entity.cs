@@ -168,7 +168,7 @@ namespace OpenSC3
                     root.localScale = new Vector3(scale.x * (1f - k * 0.15f), scale.y * (1f - k * 0.6f), scale.z * (1f - k * 0.15f));
                     root.localPosition = pos + shake + Vector3.down * (k * k * depth * 0.5f);
                     if (UnityEngine.Random.value < 0.25f)
-                        Effects.Burst(transform.position + new Vector3(UnityEngine.Random.Range(-Radius, Radius), 0.3f, UnityEngine.Random.Range(-Radius, Radius)), new Color(0.45f, 0.42f, 0.38f), 6, 2f, 0.6f, 1.2f);
+                        Effects.Smoke(transform.position + new Vector3(UnityEngine.Random.Range(-Radius, Radius), 0.3f, UnityEngine.Random.Range(-Radius, Radius)), new Color(0.45f, 0.42f, 0.38f, 0.8f), 2, 2f, 1.8f);
                     yield return null;
                 }
             }

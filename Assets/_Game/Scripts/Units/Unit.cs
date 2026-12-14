@@ -258,10 +258,26 @@ namespace OpenSC3
                 var cfg = GameManager.Instance ? GameManager.Instance.Config : null;
                 var from = transform.position + Vector3.up * (visualHeight * 0.65f) + transform.forward * (Radius + 0.2f);
                 var color = Team == 0 ? new Color(1f, 0.95f, 0.6f) : new Color(1f, 0.6f, 0.45f);
-                if (cfg) Effects.Tracer(from, impact, cfg.tracerMaterial, color);
+                recoilTimer = IsHeavy ? 0.3f : 0.15f;
                 Effects.Flash(from, color, 0.5f + Radius * 0.3f, 0.06f);
                 SoundFX.PlayAt(Sfx.Shot, transform.position, 0.5f + Radius * 0.2f);
-                recoilTimer = IsHeavy ? 0.3f : 0.15f;
+                switch (data.attackStyle)
+                {
+                    case AttackStyle.Shell:
+                        Projectile.Launch(this, victim, from, impact, data.attackDamage, data.splashRadius, color);
+                        Effects.Burst(from, new Color(0.55f, 0.53f, 0.5f), 8, 1.5f, 0.7f, 0.6f);
+                        return; // damage lands with the shell
+                    case AttackStyle.Beam:
+                        var beam = Team == 0 ? new Color(0.55f, 0.85f, 1f) : new Color(1f, 0.45f, 0.75f);
+                        if (cfg) Effects.Tracer(from, impact, cfg.tracerMaterial, beam, 0.35f, 0.45f);
+                        if (cfg) Effects.Tracer(from, impact, cfg.tracerMaterial, Color.white, 0.2f, 0.14f);
+                        Effects.Flash(impact, beam, 1.4f, 0.2f);
+                        Effects.Burst(impact, beam, 12, 3f, 0.4f, 0.4f);
+                        break;
+                    default:
+                        if (cfg) Effects.Tracer(from, impact, cfg.tracerMaterial, color);
+                        break;
+                }
             }
             else
             {
@@ -436,8 +452,8 @@ namespace OpenSC3
             // Footfalls: dust under heavy walkers.
             bool down = step < 0.15f && moving > 0.3f;
             if (down && !footDown && IsHeavy && !HiddenByFog)
-                Effects.Burst(transform.position + transform.right * (Mathf.Sin(walkPhase * 0.5f) > 0 ? Radius * 0.5f : -Radius * 0.5f),
-                    new Color(0.5f, 0.47f, 0.4f, 0.8f), 4, 1.2f, 0.5f, 0.7f, 0.2f);
+                Effects.Smoke(transform.position + transform.right * (Mathf.Sin(walkPhase * 0.5f) > 0 ? Radius * 0.5f : -Radius * 0.5f),
+                    new Color(0.55f, 0.5f, 0.42f, 0.5f), 2, 0.7f, 0.8f);
             footDown = down;
 
             // Bank into turns.

@@ -35,6 +35,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 825e63d53c4dde44b960b41ae5308539, type: 2}
   - {fileID: 11400000, guid: ff02b7361722c25489a7995c1a8542aa, type: 2}
   visual: 0
+  attackStyle: 0
+  splashRadius: 0
   bodyScale: {x: 0.62, y: 0.45, z: 0.62}
   modelPrefab: {fileID: 8582946732031323032, guid: 1dddcdd4b8f01514798a23cd9b795eff, type: 3}
   modelScale: 1.3
