@@ -22,6 +22,8 @@ namespace OpenSC3
         static readonly Key[] GroupKeys =
             { Key.Digit0, Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9 };
 
+        bool rightDown;
+
         bool leftDown;
         Vector2 dragStart;
         Entity lastClicked;
@@ -116,6 +118,7 @@ namespace OpenSC3
 
             if (Placing)
             {
+                rightDown = false;
                 UpdatePlacement(mp, overUI);
                 if (mouse.leftButton.wasPressedThisFrame && !overUI) ConfirmPlacement(shift);
                 if (mouse.rightButton.wasPressedThisFrame) CancelPlacement();
@@ -143,11 +146,19 @@ namespace OpenSC3
                 else ClickSelect(mp, shift);
             }
 
-            if (mouse.rightButton.wasPressedThisFrame && !overUI)
+            // Commands fire on release, so a right-drag can pan the camera instead.
+            if (mouse.rightButton.wasPressedThisFrame && !overUI) rightDown = true;
+            if (rightDown && mouse.rightButton.wasReleasedThisFrame)
             {
-                if (AttackMode) AttackMode = false;
-                else IssueSmartCommand(mp);
+                rightDown = false;
+                bool dragged = cameraRig && cameraRig.RightDragged;
+                if (!dragged && !overUI)
+                {
+                    if (AttackMode) AttackMode = false;
+                    else IssueSmartCommand(mp);
+                }
             }
+            if (!mouse.rightButton.isPressed && !mouse.rightButton.wasReleasedThisFrame) rightDown = false;
         }
 
         // ---------- Building placement ----------

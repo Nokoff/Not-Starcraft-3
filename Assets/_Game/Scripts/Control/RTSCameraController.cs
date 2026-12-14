@@ -19,9 +19,10 @@ namespace OpenSC3
 
         [Header("Zoom")]
         [SerializeField] float minDistance = 14f;
-        [SerializeField] float maxDistance = 50f;
+        [SerializeField] float maxDistance = 60f;
         [SerializeField] float startDistance = 26f;
-        [SerializeField] float zoomStep = 0.02f;
+        [Tooltip("Fraction of the distance each mouse-wheel notch zooms.")]
+        [SerializeField] float zoomStep = 0.22f;
         [SerializeField] float zoomSmoothing = 12f;
 
         [Header("Angle")]
@@ -37,6 +38,14 @@ namespace OpenSC3
 
         float distance, targetDistance;
         Vector3 panVelocity;
+
+        const float RightDragThreshold = 8f;
+        bool rightHeld;
+        Vector2 rightPressPos;
+        /// <summary>True once the current (or last) right-button press moved far enough to pan the view.
+        /// SelectionController skips the right-click command when it is set.</summary>
+        public bool RightDragged { get; private set; }
+        Vector2 lastMousePos;
 
         public Camera Camera => cam;
 
@@ -76,15 +85,34 @@ namespace OpenSC3
                     else if (mp.y >= Screen.height - edgeSize) input.y += 1f;
                 }
 
-                if (mouse.middleButton.isPressed)
-                {
-                    var delta = mouse.delta.ReadValue();
-                    transform.position -= (right * delta.x + forward * delta.y) * (distance * dragSpeed);
-                }
+                bool overUI = UnityEngine.EventSystems.EventSystem.current && UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
 
+                // Right-drag pans the view (grab the ground and pull); a right-click without moving is still a command.
+                if (mouse.rightButton.wasPressedThisFrame && inside && !overUI)
+                {
+                    rightHeld = true;
+                    rightPressPos = mp;
+                    RightDragged = false;
+                }
+                if (!mouse.rightButton.isPressed) rightHeld = false;
+                if (rightHeld && !RightDragged && (mp - rightPressPos).magnitude > RightDragThreshold) RightDragged = true;
+
+                if (mouse.middleButton.isPressed || (rightHeld && RightDragged))
+                {
+                    var delta = mp - lastMousePos;
+                    transform.position -= (right * delta.x + forward * delta.y) * (distance * dragSpeed);
+                    panVelocity = Vector3.zero;
+                }
+                lastMousePos = mp;
+
+                // Each wheel notch zooms by a fixed fraction. Some platforms report 120 per notch, others 1.
                 float scroll = mouse.scroll.ReadValue().y;
-                if (inside && Mathf.Abs(scroll) > 0.01f)
-                    targetDistance = Mathf.Clamp(targetDistance - scroll * zoomStep * targetDistance * 0.1f, minDistance, maxDistance);
+                if (inside && !overUI && Mathf.Abs(scroll) > 0.01f)
+                {
+                    float notches = Mathf.Abs(scroll) >= 10f ? scroll / 120f : scroll;
+                    notches = Mathf.Clamp(notches, -4f, 4f);
+                    targetDistance = Mathf.Clamp(targetDistance * Mathf.Pow(1f - zoomStep, notches), minDistance, maxDistance);
+                }
             }
 
             input = Vector2.ClampMagnitude(input, 1f);
