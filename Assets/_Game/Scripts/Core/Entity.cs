@@ -54,6 +54,18 @@ namespace OpenSC3
 
         protected virtual void OnDisable() => All.Remove(this);
 
+        /// <summary>True while the player's fog of war hides this (enemy) entity.</summary>
+        public bool HiddenByFog { get; private set; }
+        Renderer[] fogRenderers;
+
+        public void SetHiddenByFog(bool hidden)
+        {
+            if (hidden == HiddenByFog) return;
+            HiddenByFog = hidden;
+            fogRenderers ??= GetComponentsInChildren<Renderer>(true);
+            foreach (var r in fogRenderers) if (r) r.forceRenderingOff = hidden;
+        }
+
         public void SetSelected(bool on)
         {
             if (selectionRing) selectionRing.SetActive(on);

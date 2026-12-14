@@ -145,6 +145,7 @@ namespace OpenSC3.EditorTools
             config.tracerMaterial = tracer;
             config.ringMaterial = ring;
             config.ghostMaterial = ghost;
+            config.fogMaterial = FogMaterial();
             config.particleMaterial = particles;
             EditorUtility.SetDirty(config);
             AssetDatabase.SaveAssets();
@@ -265,6 +266,8 @@ namespace OpenSC3.EditorTools
             var selection = game.AddComponent<SelectionController>();
             Set(selection, "cam", cam);
             Set(selection, "cameraRig", rtsCam);
+            var fog = game.AddComponent<FogOfWar>();
+            Set(fog, "material", config.fogMaterial);
             var hud = game.AddComponent<HUD>();
             Set(hud, "selection", selection);
 
@@ -529,6 +532,17 @@ namespace OpenSC3.EditorTools
             if (mat) return mat;
             mat = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = name };
             mat.SetColor("_BaseColor", color);
+            AssetDatabase.CreateAsset(mat, path);
+            return mat;
+        }
+
+        static Material FogMaterial()
+        {
+            var path = $"{MatDir}/FogOfWar.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat) return mat;
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/_Game/Shaders/FogOfWar.shader");
+            mat = new Material(shader) { name = "FogOfWar" };
             AssetDatabase.CreateAsset(mat, path);
             return mat;
         }

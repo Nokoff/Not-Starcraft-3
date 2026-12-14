@@ -93,7 +93,12 @@ namespace OpenSC3
 
         void Update()
         {
-            selected.RemoveAll(e => !e || !e.IsAlive);
+            for (int i = selected.Count - 1; i >= 0; i--)
+                if (!selected[i] || !selected[i].IsAlive || selected[i].HiddenByFog)
+                {
+                    if (selected[i]) selected[i].SetSelected(false);
+                    selected.RemoveAt(i);
+                }
             UpdateMarker();
             UpdateRallyDisplay();
 
@@ -445,6 +450,25 @@ namespace OpenSC3
             ShowMarker(ground, true, 1.2f);
         }
 
+        /// <summary>Minimap right-click (or left-click in attack-move mode): send the selection to a map point.</summary>
+        public void CommandToPoint(Vector3 point)
+        {
+            var units = OwnUnits();
+            bool attack = AttackMode;
+            AttackMode = false;
+            if (units.Count == 0)
+            {
+                bool any = false;
+                foreach (var e in selected)
+                    if (e is Building b && b.Team == PlayerTeam) { b.SetRally(point); any = true; }
+                if (any) SoundFX.Play(Sfx.Command, 0.6f);
+                return;
+            }
+            MoveInFormation(units, GameUtil.SnapToNavMesh(point), attack);
+            ShowMarker(point, attack, 1.2f);
+            SoundFX.Play(Sfx.Command, 0.6f);
+        }
+
         static void MoveInFormation(List<Unit> units, Vector3 point, bool attackMove)
         {
             if (units.Count == 0) return;
@@ -498,7 +522,7 @@ namespace OpenSC3
             if (Physics.Raycast(ray, out var hit, 2000f))
             {
                 entity = hit.collider.GetComponentInParent<Entity>();
-                if (entity && !entity.IsAlive) entity = null;
+                if (entity && (!entity.IsAlive || entity.HiddenByFog)) entity = null;
                 node = hit.collider.GetComponentInParent<ResourceNode>();
                 groundPoint = hit.point;
                 any = true;

@@ -88,6 +88,9 @@ namespace OpenSC3
             idleText.raycastTarget = false;
             idleButton.SetActive(false);
 
+            // Minimap, bottom left.
+            Minimap.Create(root, selection, new Vector2(16, 16), 250f);
+
             // Selection panel, bottom centre.
             var bottom = Panel(root, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 16), new Vector2(980, 200));
             titleText = Label(bottom, 30, TextAnchor.UpperLeft, TextColor);
@@ -639,7 +642,7 @@ namespace OpenSC3
 
             foreach (var e in Entity.All)
             {
-                if (!e.IsAlive) continue;
+                if (!e.IsAlive || e.HiddenByFog) continue;
                 bool sel = selection && selection.IsSelected(e);
                 if (!sel && e.Health >= e.MaxHealth) continue;
                 var sp = cam.WorldToScreenPoint(e.transform.position + Vector3.up * e.BarHeight);

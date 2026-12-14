@@ -28,6 +28,7 @@ MonoBehaviour:
   particleMaterial: {fileID: 2100000, guid: 99bfa5c80aba59042ac9a340aeb9eafa, type: 2}
   ringMaterial: {fileID: 2100000, guid: 770c7fa61fe38a649bb988f7b4b8dd4d, type: 2}
   ghostMaterial: {fileID: 2100000, guid: b1a2f472b3ef23049b569b23a88a2740, type: 2}
+  fogMaterial: {fileID: 2100000, guid: 53ee71e5e9f7c3242a1de063d1d91766, type: 2}
   teamColors:
   - {r: 0.24, g: 0.5, b: 0.88, a: 1}
   - {r: 0.85, g: 0.28, b: 0.23, a: 1}

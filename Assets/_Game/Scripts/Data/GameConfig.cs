@@ -31,6 +31,7 @@ namespace OpenSC3
         public Material ringMaterial;
         [Tooltip("Transparent material for the building placement preview.")]
         public Material ghostMaterial;
+        public Material fogMaterial;
         public Color[] teamColors = { new(0.24f, 0.5f, 0.88f), new(0.85f, 0.28f, 0.23f) };
         public Color friendlySelectionColor = new(0.36f, 0.92f, 0.42f);
         public Color hostileSelectionColor = new(1f, 0.35f, 0.29f);

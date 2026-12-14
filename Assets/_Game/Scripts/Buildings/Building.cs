@@ -25,6 +25,8 @@ namespace OpenSC3
 
         public BuildingData Data => data;
         public bool IsConstructed => constructed;
+        /// <summary>Set once the player has seen this building; it then stays shown through the fog.</summary>
+        public bool SpottedByPlayer { get; set; }
         public float BuildProgress01 => constructed ? 1f : Mathf.Clamp01(buildProgress / Mathf.Max(0.1f, data.buildTime));
         public IReadOnlyList<UnitData> Queue => queue;
         public float Progress01 => queue.Count > 0 ? Mathf.Clamp01(progress / queue[0].trainTime) : 0f;
