@@ -39,6 +39,12 @@ namespace OpenSC3
         float walkPhase;
         float idleSeed;
         Vector3 visualScale = Vector3.one;
+        /// <summary>Set when the model is rigged: it then plays idle, walk, work and attack clips.</summary>
+        Animator animator;
+        static readonly int SpeedId = Animator.StringToHash("Speed");
+        static readonly int WalkSpeedId = Animator.StringToHash("WalkSpeed");
+        static readonly int WorkId = Animator.StringToHash("Work");
+        static readonly int AttackId = Animator.StringToHash("Attack");
 
         public UnitData Data => data;
         public UnitOrder Order => order;
@@ -69,6 +75,9 @@ namespace OpenSC3
             Radius = data.radius;
             agent = GetComponent<NavMeshAgent>();
             if (VisualRoot) { visualRest = VisualRoot.localPosition; visualScale = VisualRoot.localScale; }
+            animator = GetComponentInChildren<Animator>();
+            if (animator && !animator.runtimeAnimatorController) animator = null;
+            if (animator) animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
             idleSeed = Random.value * 10f;
             if (cargoVisual) cargoVisual.SetActive(false);
         }
@@ -252,6 +261,7 @@ namespace OpenSC3
 
         void Strike(Entity victim)
         {
+            if (animator) animator.SetTrigger(AttackId);
             var impact = victim.ClosestPoint(transform.position) + Vector3.up * Mathf.Min(victim.BarHeight * 0.45f, 2.5f);
             if (data.IsRanged)
             {
@@ -436,6 +446,13 @@ namespace OpenSC3
             if (!VisualRoot) return;
             float speed = agent && agent.enabled ? agent.velocity.magnitude : 0f;
             float moving = Mathf.Clamp01(speed / Mathf.Max(0.1f, data.moveSpeed));
+            if (animator)
+            {
+                animator.SetFloat(SpeedId, moving);
+                // The walk clip covers about 1.6 m per second at this size; speed it up to match the unit.
+                animator.SetFloat(WalkSpeedId, Mathf.Clamp(speed / Mathf.Max(0.5f, visualHeight * 1.3f), 0.6f, 2.6f));
+                animator.SetBool(WorkId, IsHarvesting || IsBuilding);
+            }
             // Big walkers take slower, heavier strides.
             float cadence = IsHeavy ? 3.2f : 6f;
             walkPhase += dt * speed * (cadence / Mathf.Max(0.6f, Radius * 2.2f));
@@ -444,10 +461,12 @@ namespace OpenSC3
             float step = Mathf.Abs(Mathf.Sin(walkPhase));
             // Heavy units drop hard onto each foot instead of bouncing.
             float lift = IsHeavy ? Mathf.Pow(step, 0.6f) : step;
-            var offset = Vector3.up * (lift * stride * moving);
-            float lean = moving * (IsHeavy ? 3f : 6f);
-            float sway = Mathf.Sin(walkPhase) * (IsHeavy ? 4f : 2.5f) * moving;
-            float yaw = Mathf.Sin(walkPhase) * (IsHeavy ? 3f : 0f) * moving;
+            // Rigged models animate their own gait; keep only the whole-body reactions for them.
+            float proc = animator ? 0f : 1f;
+            var offset = Vector3.up * (lift * stride * moving * proc);
+            float lean = moving * (IsHeavy ? 3f : 6f) * (animator ? 0.4f : 1f);
+            float sway = Mathf.Sin(walkPhase) * (IsHeavy ? 4f : 2.5f) * moving * proc;
+            float yaw = Mathf.Sin(walkPhase) * (IsHeavy ? 3f : 0f) * moving * proc;
 
             // Footfalls: dust under heavy walkers.
             bool down = step < 0.15f && moving > 0.3f;
@@ -463,7 +482,8 @@ namespace OpenSC3
             bank = Mathf.Lerp(bank, Mathf.Clamp(-turnRate * 0.04f, -8f, 8f) * moving, 1f - Mathf.Exp(-8f * dt));
             sway += bank;
 
-            if (lungeTimer > 0f)
+            if (animator) { lungeTimer = 0f; }
+            else if (lungeTimer > 0f)
             {
                 lungeTimer -= dt;
                 float k = Mathf.Sin(Mathf.Clamp01(1f - lungeTimer / 0.18f) * Mathf.PI);
@@ -514,6 +534,7 @@ namespace OpenSC3
 
         protected override void OnDied()
         {
+            if (animator) animator.speed = 0f; // hold the last pose while toppling
             if (agent && agent.isOnNavMesh) agent.isStopped = true;
             if (agent) agent.enabled = false;
         }

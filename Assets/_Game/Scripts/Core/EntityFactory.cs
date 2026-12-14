@@ -281,8 +281,9 @@ namespace OpenSC3
             foreach (var r in renderers)
             {
                 var mf = r.GetComponent<MeshFilter>();
-                if (!mf || !mf.sharedMesh) continue;
-                var mb = mf.sharedMesh.bounds;
+                var mesh = mf ? mf.sharedMesh : r is SkinnedMeshRenderer smr ? smr.sharedMesh : null;
+                if (!mesh) continue;
+                var mb = mesh.bounds;
                 var toRoot = root.worldToLocalMatrix * r.transform.localToWorldMatrix;
                 for (int i = 0; i < 8; i++)
                 {
