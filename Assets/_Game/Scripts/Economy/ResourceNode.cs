@@ -104,6 +104,34 @@ namespace OpenSC3
             return wanted;
         }
 
+        /// <summary>
+        /// After a delivery, sometimes send the worker to a different deposit in the same field that still has room,
+        /// so mining looks less mechanical. Nearer deposits are likelier.
+        /// </summary>
+        public static ResourceNode Vary(Unit worker, ResourceNode current, float chance = 0.35f)
+        {
+            if (!current || current.Depleted || Random.value > chance) return current;
+            var options = new List<ResourceNode>();
+            var weights = new List<float>();
+            float total = 0f;
+            foreach (var n in All)
+            {
+                if (!n || n == current || n.Depleted) continue;
+                float d = GameUtil.FlatDistance(n.transform.position, current.transform.position);
+                if (d > FieldRadius || n.GathererCount(worker) >= GoodGatherers) continue;
+                float w = 1f / (1f + d * 0.3f);
+                options.Add(n); weights.Add(w); total += w;
+            }
+            if (options.Count == 0) return current;
+            float r = Random.value * total;
+            for (int i = 0; i < options.Count; i++)
+            {
+                r -= weights[i];
+                if (r <= 0f) return options[i];
+            }
+            return options[^1];
+        }
+
         public static ResourceNode FindNearest(Vector3 point, float maxDistance)
         {
             ResourceNode best = null;

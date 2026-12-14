@@ -393,6 +393,8 @@ namespace OpenSC3
                     {
                         GameManager.Instance.DepositCrystals(Team, carried, transform.position);
                         carried = 0;
+                        var next = ResourceNode.Vary(this, node);
+                        if (next != node) { node = next; nodePosition = next.transform.position; }
                         phase = GatherPhase.ToNode;
                         repathTimer = 0f;
                     }
