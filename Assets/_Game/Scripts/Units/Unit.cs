@@ -53,6 +53,8 @@ namespace OpenSC3
         public bool IsWorker => data.canGather;
         public bool CanAttack => data.attackDamage > 0f;
         public bool IsHarvesting => order == UnitOrder.Gather && phase == GatherPhase.Harvesting;
+        /// <summary>The deposit this worker is mining, if it is on a gather order.</summary>
+        public ResourceNode GatherNode => order == UnitOrder.Gather ? node : null;
 
         public override string DisplayName => data.displayName;
         public override float MaxHealth => data.maxHealth;
@@ -121,6 +123,8 @@ namespace OpenSC3
         {
             if (!resource) return;
             if (!IsWorker) { CommandMove(resource.transform.position); return; }
+            order = UnitOrder.Idle; // so this worker doesn't count against its own pick
+            resource = ResourceNode.Assign(this, resource);
             order = UnitOrder.Gather;
             target = null;
             node = resource;
@@ -353,7 +357,8 @@ namespace OpenSC3
                 case GatherPhase.ToNode:
                     if (!node || node.Depleted)
                     {
-                        node = ResourceNode.FindNearest(nodePosition, 25f);
+                        node = null;
+                        node = ResourceNode.Assign(this, ResourceNode.FindNearest(nodePosition, 25f));
                         if (!node) { CommandStop(); return; }
                         nodePosition = node.transform.position;
                     }
@@ -441,6 +446,76 @@ namespace OpenSC3
 
         bool IsHeavy => Radius >= 1f;
 
+        // ---------- Mining drill ----------
+
+        Transform drill, drillBit;
+        float drillOut, sparkTimer, drillSoundTimer;
+
+        /// <summary>A drill that extends from the worker's front while it mines, spins, throws sparks and grinds.</summary>
+        void UpdateDrill(float dt)
+        {
+            if (!IsWorker) return;
+            bool on = IsHarvesting;
+            drillOut = Mathf.MoveTowards(drillOut, on ? 1f : 0f, dt * 5f);
+            if (!drill && drillOut <= 0f) return;
+            if (!drill) BuildDrill();
+            drill.gameObject.SetActive(drillOut > 0.01f && !HiddenByFog);
+            if (drillOut <= 0.01f) return;
+
+            float h = Mathf.Max(0.5f, visualHeight);
+            drill.localPosition = new Vector3(0f, h * 0.38f, Radius + 0.05f + 0.4f * drillOut);
+            drill.localScale = Vector3.one * (drillOut * 1.7f);
+            drillBit.localRotation *= Quaternion.Euler(0f, 1500f * dt, 0f);
+
+            if (!on || !node || HiddenByFog) return;
+            var tip = drill.position + transform.forward * 0.5f;
+            sparkTimer -= dt;
+            if (sparkTimer <= 0f)
+            {
+                sparkTimer = Random.Range(0.05f, 0.12f);
+                Effects.Burst(tip, Random.value < 0.5f ? new Color(0.55f, 0.95f, 1f) : new Color(1f, 0.95f, 0.75f), 3, 4f, 0.07f, 0.28f, 0.3f);
+                if (Random.value < 0.2f) Effects.Smoke(tip, new Color(0.6f, 0.75f, 0.8f, 0.35f), 1, 0.45f, 0.8f);
+            }
+            drillSoundTimer -= dt;
+            if (drillSoundTimer <= 0f)
+            {
+                drillSoundTimer = 0.38f;
+                SoundFX.PlayAt(Sfx.Drill, transform.position, 0.16f);
+            }
+        }
+
+        void BuildDrill()
+        {
+            var cfg = GameManager.Instance ? GameManager.Instance.Config : null;
+            drill = new GameObject("Drill").transform;
+            drill.SetParent(transform, false);
+            // Shaft along local +Z, with a spinning bit that narrows to a point.
+            var housing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            GameUtil.RemoveCollider(housing);
+            housing.transform.SetParent(drill, false);
+            housing.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            housing.transform.localScale = new Vector3(0.16f, 0.12f, 0.16f);
+            if (cfg && cfg.accentMaterial) housing.GetComponent<Renderer>().sharedMaterial = cfg.accentMaterial;
+
+            drillBit = new GameObject("Bit").transform;
+            drillBit.SetParent(drill, false);
+            drillBit.localPosition = new Vector3(0f, 0f, 0.14f);
+            drillBit.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            for (int i = 0; i < 3; i++)
+            {
+                var seg = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                GameUtil.RemoveCollider(seg);
+                seg.transform.SetParent(drillBit, false);
+                float w = 0.12f - i * 0.035f;
+                seg.transform.localPosition = new Vector3(0f, 0.04f + i * 0.07f, 0f);
+                seg.transform.localScale = new Vector3(w, 0.04f, w);
+                seg.transform.localRotation = Quaternion.Euler(0f, i * 30f, 0f);
+                var r = seg.GetComponent<Renderer>();
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (cfg) r.sharedMaterial = i == 2 && cfg.crystalMaterial ? cfg.crystalMaterial : cfg.tracerMaterial;
+            }
+        }
+
         void AnimateLunge(float dt)
         {
             if (!VisualRoot) return;
@@ -490,7 +565,15 @@ namespace OpenSC3
                 offset += Vector3.forward * (0.35f * k);
                 lean += 10f * k;
             }
-            else if (IsHarvesting || IsBuilding)
+            else if (IsHarvesting)
+            {
+                // Drilling: braced forward, shaking with the bit.
+                float t = Time.time + idleSeed;
+                offset += new Vector3(Mathf.Sin(t * 57f), Mathf.Sin(t * 43f), 0f) * 0.012f + Vector3.forward * 0.06f;
+                lean += 14f + Mathf.Sin(t * 61f) * 1.2f;
+                sway += Mathf.Sin(t * 47f) * 1.5f;
+            }
+            else if (IsBuilding)
             {
                 offset += Vector3.up * (Mathf.Abs(Mathf.Sin(Time.time * 9f)) * 0.08f);
                 lean += Mathf.Abs(Mathf.Sin(Time.time * 9f)) * 8f;
@@ -527,6 +610,7 @@ namespace OpenSC3
                 scale = 1f + Mathf.Sin(k * Mathf.PI) * 0.12f - (1f - k) * (1f - k) * 0.5f;
             }
 
+            UpdateDrill(dt);
             VisualRoot.localPosition = visualRest + offset;
             VisualRoot.localRotation = Quaternion.Euler(lean, yaw, sway);
             VisualRoot.localScale = visualScale * scale;

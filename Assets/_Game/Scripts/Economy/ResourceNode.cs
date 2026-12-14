@@ -62,6 +62,48 @@ namespace OpenSC3
             return transform.position + dir.normalized * radius;
         }
 
+        /// <summary>Workers that should share one deposit. A third is allowed only when the whole field is full.</summary>
+        public const int GoodGatherers = 2;
+        public const int MaxGatherers = 3;
+        /// <summary>Deposits this close together count as one field when spreading workers out.</summary>
+        const float FieldRadius = 16f;
+
+        /// <summary>How many workers (other than <paramref name="except"/>) are mining this deposit.</summary>
+        public int GathererCount(Unit except = null)
+        {
+            int n = 0;
+            foreach (var e in Entity.All)
+                if (e is Unit u && u != except && u.IsAlive && u.GatherNode == this) n++;
+            return n;
+        }
+
+        /// <summary>
+        /// Pick the deposit a worker should mine when sent to <paramref name="wanted"/>: that one if it has room,
+        /// otherwise the nearest deposit in the same field with room, otherwise the least crowded nearby.
+        /// </summary>
+        public static ResourceNode Assign(Unit worker, ResourceNode wanted)
+        {
+            if (!wanted) return null;
+            if (wanted.GathererCount(worker) < GoodGatherers) return wanted;
+            var from = worker.transform.position;
+            for (int limit = GoodGatherers; limit <= MaxGatherers; limit++)
+            {
+                ResourceNode best = null;
+                float bestScore = float.MaxValue;
+                foreach (var n in All)
+                {
+                    if (!n || n.Depleted) continue;
+                    float field = GameUtil.FlatDistance(n.transform.position, wanted.transform.position);
+                    if (field > FieldRadius || n.GathererCount(worker) >= limit) continue;
+                    // Prefer deposits close to the one clicked, then close to the worker.
+                    float score = field + GameUtil.FlatDistance(n.transform.position, from) * 0.25f;
+                    if (score < bestScore) { bestScore = score; best = n; }
+                }
+                if (best) return best;
+            }
+            return wanted;
+        }
+
         public static ResourceNode FindNearest(Vector3 point, float maxDistance)
         {
             ResourceNode best = null;

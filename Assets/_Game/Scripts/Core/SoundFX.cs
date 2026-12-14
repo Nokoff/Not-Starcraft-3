@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace OpenSC3
 {
-    public enum Sfx { Select, Command, Shot, Melee, Death, Explosion, Ready, Error, Deposit, Alert }
+    public enum Sfx { Select, Command, Shot, Melee, Death, Explosion, Ready, Error, Deposit, Alert, Drill }
 
     /// <summary>
     /// Placeholder sound effects synthesised at startup, so the game has audio feedback without any
@@ -113,6 +113,15 @@ namespace OpenSC3
                 (Sine(t < 0.12f ? 660f : 990f, t) + Sine(t < 0.12f ? 1320f : 1980f, t) * 0.25f) * Env(t, d, 0.006f) * 0.28f);
             clips[(int)Sfx.Error] = Make("error", 0.18f, (t, d) => Mathf.Sign(Sine(150f, t)) * Env(t, d, 0.005f) * 0.16f);
             clips[(int)Sfx.Deposit] = Make("deposit", 0.09f, (t, d) => Sine(1600f + t * 3000f, t) * Env(t, d, 0.003f) * 0.12f);
+            float lp5 = 0f;
+            clips[(int)Sfx.Drill] = Make("drill", 0.4f, (t, d) =>
+            {
+                // A grinding whine: a buzzy saw tooth, rattled at 28 Hz, over gritty noise.
+                lp5 += (Noise() - lp5) * 0.5f;
+                float saw = Mathf.Repeat(t * 180f, 1f) * 2f - 1f;
+                float rattle = 0.6f + 0.4f * Sine(28f, t);
+                return (saw * 0.35f + lp5 * 0.5f + Sine(720f, t) * 0.12f) * rattle * Env(t, d, 0.02f) * 0.22f;
+            });
             clips[(int)Sfx.Alert] = Make("alert", 0.6f, (t, d) =>
             {
                 float pulse = (t % 0.2f) < 0.13f ? 1f : 0f;
