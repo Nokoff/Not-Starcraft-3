@@ -61,6 +61,7 @@ Assets/_Game/Scripts/     Game code (namespace OpenSC3)
   Buildings/              Buildings, construction rules, expansion sites
   Control/                Camera and selection / commands
   Core/                   Game manager, entities, fog of war, effects, sound
+  Data/                   UnitData, BuildingData and GameConfig definitions
   Economy/                Crystal deposits
   Units/                  Unit behaviour, movement, combat, animation
   UI/                     HUD, minimap, menus
